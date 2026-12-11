@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" width="100%" height="100%">
+  <defs>
+    <radialGradient id="nebulaGlow" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.9" />
+      <stop offset="45%" stop-color="#0F172A" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="1" />
+    </radialGradient>
+    <radialGradient id="centerSun" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E6C76B" stop-opacity="0.28" />
+      <stop offset="60%" stop-color="#C59B27" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#C59B27" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="goldStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F3E5AB" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#C59B27" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#8F6B12" stop-opacity="0.3" />
+    </linearGradient>
+  </defs>
+
+  <!-- Deep Cosmic Foundation -->
+  <rect width="1000" height="650" fill="url(#nebulaGlow)" />
+  <circle cx="500" cy="325" r="320" fill="url(#centerSun)" />
+
+  <!-- Sacred Geometry Concentric Rings -->
+  <circle cx="500" cy="325" r="290" fill="none" stroke="url(#goldStroke)" stroke-width="1.2" stroke-dasharray="4 6" opacity="0.5" />
+  <circle cx="500" cy="325" r="240" fill="none" stroke="url(#goldStroke)" stroke-width="1" opacity="0.6" />
+  <circle cx="500" cy="325" r="180" fill="none" stroke="url(#goldStroke)" stroke-width="0.8" stroke-dasharray="2 4" opacity="0.45" />
+  <circle cx="500" cy="325" r="120" fill="none" stroke="url(#goldStroke)" stroke-width="1.2" opacity="0.7" />
+
+  <!-- Nonagon (9 Archetypal Rays) -->
+  <!-- Calculated vertices around (500, 325) with radius 240 -->
+  <polygon points="
+    500,85 
+    654,141 
+    735,273 
+    707,429 
+    582,530 
+    418,530 
+    293,429 
+    265,273 
+    346,141
+  " fill="none" stroke="url(#goldStroke)" stroke-width="1.5" opacity="0.65" />
+
+  <!-- Lo Shu 3x3 Grid Overlay in center (semi-transparent watermark) -->
+  <g transform="translate(425, 250)" opacity="0.4">
+    <rect x="0" y="0" width="150" height="150" rx="8" fill="#0B132B" stroke="#C59B27" stroke-width="1.2" />
+    <line x1="50" y1="0" x2="50" y2="150" stroke="#C59B27" stroke-width="0.8" stroke-opacity="0.6" />
+    <line x1="100" y1="0" x2="100" y2="150" stroke="#C59B27" stroke-width="0.8" stroke-opacity="0.6" />
+    <line x1="0" y1="50" x2="150" y2="50" stroke="#C59B27" stroke-width="0.8" stroke-opacity="0.6" />
+    <line x1="0" y1="100" x2="150" y2="100" stroke="#C59B27" stroke-width="0.8" stroke-opacity="0.6" />
+  </g>
+
+  <!-- Number Archetype Nodes (1 through 9) positioned around the mandala -->
+  <!-- 1: Top (500, 85) -->
+  <g transform="translate(500, 85)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">1</text>
+  </g>
+  <!-- 2: (654, 141) -->
+  <g transform="translate(654, 141)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">2</text>
+  </g>
+  <!-- 3: (735, 273) -->
+  <g transform="translate(735, 273)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">3</text>
+  </g>
+  <!-- 4: (707, 429) -->
+  <g transform="translate(707, 429)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">4</text>
+  </g>
+  <!-- 5: (582, 530) -->
+  <g transform="translate(582, 530)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">5</text>
+  </g>
+  <!-- 6: (418, 530) -->
+  <g transform="translate(418, 530)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">6</text>
+  </g>
+  <!-- 7: (293, 429) -->
+  <g transform="translate(293, 429)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">7</text>
+  </g>
+  <!-- 8: (265, 273) -->
+  <g transform="translate(265, 273)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">8</text>
+  </g>
+  <!-- 9: (346, 141) -->
+  <g transform="translate(346, 141)">
+    <circle cx="0" cy="0" r="22" fill="#0F172A" stroke="#C59B27" stroke-width="1.5" />
+    <text x="0" y="6" fill="#F3E5AB" font-family="Georgia, serif" font-size="16" font-weight="bold" text-anchor="middle">9</text>
+  </g>
+
+  <!-- Astrological/Planetary Orbit Rings (Sun, Jupiter, Mercury, Saturn) -->
+  <ellipse cx="500" cy="325" rx="440" ry="210" fill="none" stroke="#C59B27" stroke-width="0.8" stroke-dasharray="3 5" opacity="0.3" transform="rotate(-18 500 325)" />
+  <ellipse cx="500" cy="325" rx="420" ry="190" fill="none" stroke="#E6C76B" stroke-width="0.6" stroke-dasharray="4 8" opacity="0.25" transform="rotate(22 500 325)" />
+
+  <!-- Constellation Nodes & Starlight Accents -->
+  <circle cx="120" cy="110" r="2" fill="#FFF" opacity="0.7" />
+  <circle cx="160" cy="140" r="1.5" fill="#C59B27" opacity="0.8" />
+  <line x1="120" y1="110" x2="160" y2="140" stroke="#C59B27" stroke-width="0.6" opacity="0.3" />
+  <circle cx="880" cy="100" r="2.5" fill="#FFF" opacity="0.8" />
+  <circle cx="840" cy="160" r="1.5" fill="#E6C76B" opacity="0.7" />
+  <line x1="880" y1="100" x2="840" y2="160" stroke="#C59B27" stroke-width="0.6" opacity="0.3" />
+</svg>

@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: 'Cormorant Garamond', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #070B14;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(197, 155, 39, 0.12), transparent),
+      radial-gradient(circle at 85% 85%, rgba(30, 58, 138, 0.14), transparent 50%),
+      url('/media/sacred-geometry-pattern.svg');
+    background-repeat: no-repeat, no-repeat, repeat;
+    background-size: 100% 600px, 100% 100%, 220px 220px;
+    color: #FAF8F5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-serif);
+    letter-spacing: -0.015em;
+  }
+
+  input, select, textarea {
+    color: #0f172a;
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: #64748b;
+  }
+}
+
+.glass-panel {
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.gold-glow {
+  box-shadow: 0 0 36px rgba(197, 155, 39, 0.18);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

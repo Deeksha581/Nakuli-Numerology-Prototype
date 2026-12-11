@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131D33" />
+      <stop offset="100%" stop-color="#0B1120" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" rx="16" fill="url(#bg2)" />
+  <path d="M460 360 L540 270 L610 305 L710 175" stroke="#C59B27" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="540" cy="270" r="7" fill="#E6C76B" />
+  <circle cx="610" cy="305" r="7" fill="#E6C76B" />
+  <circle cx="710" cy="175" r="9" fill="#E6C76B" />
+  <rect x="470" y="130" width="250" height="260" rx="12" stroke="#334155" stroke-width="1.5" />
+  <rect x="64" y="110" width="90" height="4" rx="2" fill="#C59B27" />
+  <text x="64" y="160" fill="#E6C76B" font-family="sans-serif" font-size="16" letter-spacing="3">B2B CORPORATE ADVISORY</text>
+  <text x="64" y="215" fill="#FAF8F5" font-family="Georgia, serif" font-size="36" font-weight="bold">Brand &amp; Leadership</text>
+  <text x="64" y="262" fill="#FAF8F5" font-family="Georgia, serif" font-size="36" font-weight="bold">Synergy Strategy</text>
+  <text x="64" y="318" fill="#CBD5E1" font-family="sans-serif" font-size="18">Executive DOB Alignment • Launch Timing • Naming</text>
+  <rect x="64" y="362" width="210" height="44" rx="22" fill="#C59B27" fill-opacity="0.16" stroke="#C59B27" />
+  <text x="169" y="390" fill="#E6C76B" font-family="sans-serif" font-size="14" font-weight="600" text-anchor="middle">Corporate Consultancy</text>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="800" y2="500" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#1E293B" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="500" rx="16" fill="url(#bg1)" />
+  <circle cx="640" cy="140" r="180" stroke="#C59B27" stroke-opacity="0.2" stroke-width="1.5" />
+  <circle cx="640" cy="140" r="120" stroke="#C59B27" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 6" />
+  <!-- Lo Shu Grid Illustration -->
+  <g transform="translate(490, 120)">
+    <rect x="0" y="0" width="210" height="210" rx="10" fill="#0B1222" stroke="#C59B27" stroke-width="2" />
+    <line x1="70" y1="0" x2="70" y2="210" stroke="#C59B27" stroke-opacity="0.45" />
+    <line x1="140" y1="0" x2="140" y2="210" stroke="#C59B27" stroke-opacity="0.45" />
+    <line x1="0" y1="70" x2="210" y2="70" stroke="#C59B27" stroke-opacity="0.45" />
+    <line x1="0" y1="140" x2="210" y2="140" stroke="#C59B27" stroke-opacity="0.45" />
+    <text x="35" y="45" fill="#E6C76B" font-family="Georgia, serif" font-size="28" text-anchor="middle">4</text>
+    <text x="105" y="45" fill="#FAF8F5" font-family="Georgia, serif" font-size="28" text-anchor="middle">9</text>
+    <text x="175" y="45" fill="#E6C76B" font-family="Georgia, serif" font-size="28" text-anchor="middle">2</text>
+    <text x="35" y="115" fill="#FAF8F5" font-family="Georgia, serif" font-size="28" text-anchor="middle">3</text>
+    <text x="105" y="115" fill="#E6C76B" font-family="Georgia, serif" font-size="28" text-anchor="middle">5</text>
+    <text x="175" y="115" fill="#FAF8F5" font-family="Georgia, serif" font-size="28" text-anchor="middle">7</text>
+    <text x="35" y="185" fill="#E6C76B" font-family="Georgia, serif" font-size="28" text-anchor="middle">8</text>
+    <text x="105" y="185" fill="#FAF8F5" font-family="Georgia, serif" font-size="28" text-anchor="middle">1</text>
+    <text x="175" y="185" fill="#E6C76B" font-family="Georgia, serif" font-size="28" text-anchor="middle">6</text>
+  </g>
+  <rect x="64" y="110" width="90" height="4" rx="2" fill="#C59B27" />
+  <text x="64" y="160" fill="#E6C76B" font-family="sans-serif" font-size="16" letter-spacing="3">BENGALURU CONSULTATION SUITE</text>
+  <text x="64" y="215" fill="#FAF8F5" font-family="Georgia, serif" font-size="38" font-weight="bold">Birth-Date &amp; Horoscope</text>
+  <text x="64" y="262" fill="#FAF8F5" font-family="Georgia, serif" font-size="38" font-weight="bold">Personal Sessions</text>
+  <text x="64" y="318" fill="#CBD5E1" font-family="sans-serif" font-size="18">Indiranagar Studio • One-on-One Analytical Guidance</text>
+  <rect x="64" y="362" width="230" height="44" rx="22" fill="#C59B27" fill-opacity="0.16" stroke="#C59B27" />
+  <text x="179" y="390" fill="#E6C76B" font-family="sans-serif" font-size="14" font-weight="600" text-anchor="middle">numerologybangalore.in</text>
+</svg>

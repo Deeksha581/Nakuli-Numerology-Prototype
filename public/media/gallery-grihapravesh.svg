@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" rx="16" fill="#141E30" />
+  <path d="M510 245 L620 155 L730 245 V365 H510 Z" stroke="#C59B27" stroke-width="3" fill="#0F172A" />
+  <rect x="595" y="285" width="50" height="80" stroke="#E6C76B" stroke-width="2" />
+  <circle cx="620" cy="220" r="20" stroke="#E6C76B" stroke-width="2" />
+  <rect x="64" y="110" width="90" height="4" rx="2" fill="#C59B27" />
+  <text x="64" y="160" fill="#E6C76B" font-family="sans-serif" font-size="16" letter-spacing="3">AUSPICIOUS TIMING</text>
+  <text x="64" y="215" fill="#FAF8F5" font-family="Georgia, serif" font-size="36" font-weight="bold">Griha Pravesh &amp;</text>
+  <text x="64" y="262" fill="#FAF8F5" font-family="Georgia, serif" font-size="36" font-weight="bold">Milestone Dates</text>
+  <text x="64" y="318" fill="#CBD5E1" font-family="sans-serif" font-size="18">Harmonizing Home Numbers &amp; Family Birth Dates</text>
+</svg>

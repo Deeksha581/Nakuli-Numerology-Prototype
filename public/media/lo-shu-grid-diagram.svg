@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="loshuBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B132B" />
+      <stop offset="100%" stop-color="#1C2541" />
+    </linearGradient>
+    <radialGradient id="goldPulse" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#E6C76B" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#E6C76B" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="600" height="400" rx="20" fill="url(#loshuBg)" stroke="#C59B27" stroke-width="1.5" stroke-opacity="0.4" />
+  
+  <!-- Outer Sacred Circles -->
+  <circle cx="300" cy="200" r="170" fill="url(#goldPulse)" />
+  <circle cx="300" cy="200" r="160" fill="none" stroke="#C59B27" stroke-width="1" stroke-dasharray="3 4" stroke-opacity="0.4" />
+  <circle cx="300" cy="200" r="130" fill="none" stroke="#E6C76B" stroke-width="0.8" stroke-opacity="0.3" />
+
+  <!-- 3x3 Lo Shu Matrix Grid -->
+  <g transform="translate(180, 80)">
+    <!-- Outer Border -->
+    <rect x="0" y="0" width="240" height="240" rx="14" fill="#0A0E1A" stroke="#C59B27" stroke-width="2.5" />
+    
+    <!-- Grid Dividing Lines -->
+    <line x1="80" y1="0" x2="80" y2="240" stroke="#C59B27" stroke-width="1.5" stroke-opacity="0.6" />
+    <line x1="160" y1="0" x2="160" y2="240" stroke="#C59B27" stroke-width="1.5" stroke-opacity="0.6" />
+    <line x1="0" y1="80" x2="240" y2="80" stroke="#C59B27" stroke-width="1.5" stroke-opacity="0.6" />
+    <line x1="0" y1="160" x2="240" y2="160" stroke="#C59B27" stroke-width="1.5" stroke-opacity="0.6" />
+
+    <!-- Lo Shu Numbers: 4-9-2, 3-5-7, 8-1-6 (All rows/cols sum to 15) -->
+    <!-- Row 1 -->
+    <g transform="translate(40, 40)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#F3E5AB" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">4</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">WEALTH</text>
+    </g>
+    <g transform="translate(120, 40)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#FAF8F5" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">9</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">FAME</text>
+    </g>
+    <g transform="translate(200, 40)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#F3E5AB" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">2</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">RELATION</text>
+    </g>
+
+    <!-- Row 2 -->
+    <g transform="translate(40, 120)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#FAF8F5" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">3</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">FAMILY</text>
+    </g>
+    <g transform="translate(120, 120)">
+      <circle cx="0" cy="0" r="26" fill="#C59B27" stroke="#FFF" stroke-width="1.5" />
+      <text x="0" y="8" fill="#0F172A" font-family="Georgia, serif" font-size="26" font-weight="bold" text-anchor="middle">5</text>
+      <text x="0" y="21" fill="#0F172A" font-family="sans-serif" font-size="7" font-weight="bold" text-anchor="middle">CENTER</text>
+    </g>
+    <g transform="translate(200, 120)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#FAF8F5" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">7</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">CREATIVITY</text>
+    </g>
+
+    <!-- Row 3 -->
+    <g transform="translate(40, 200)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#F3E5AB" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">8</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">KNOWLEDGE</text>
+    </g>
+    <g transform="translate(120, 200)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#FAF8F5" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">1</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">CAREER</text>
+    </g>
+    <g transform="translate(200, 200)">
+      <circle cx="0" cy="0" r="24" fill="#1E293B" stroke="#E6C76B" stroke-width="1" />
+      <text x="0" y="7" fill="#F3E5AB" font-family="Georgia, serif" font-size="24" font-weight="bold" text-anchor="middle">6</text>
+      <text x="0" y="20" fill="#94A3B8" font-family="sans-serif" font-size="7" text-anchor="middle">TRAVEL</text>
+    </g>
+  </g>
+
+  <!-- Explanatory Label -->
+  <text x="300" y="360" fill="#E6C76B" font-family="Georgia, serif" font-size="14" font-weight="bold" text-anchor="middle" letter-spacing="2">SACRED LO SHU ENERGY GRID</text>
+  <text x="300" y="378" fill="#94A3B8" font-family="sans-serif" font-size="11" text-anchor="middle">Ancient 3x3 Magic Square Matrix where Every Row, Column &amp; Diagonal Sums to 15</text>
+</svg>
