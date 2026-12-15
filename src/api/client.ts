@@ -1,4 +1,3 @@
-
 import type {
   GalleryMediaItem,
   LifePathItem,
@@ -19,6 +18,21 @@ export interface ReviewItem {
   created_at: string;
 }
 
+export interface ZoomSessionItem {
+  id: number;
+  title: string;
+  description: string;
+  starts_at: string;
+  duration_minutes: number;
+  capacity: number;
+  spots_remaining?: number;
+  meeting_url?: string;
+  booked_count?: number;
+  attendees?: Array<Record<string, unknown>>;
+}
+
+const API_BASE = '';
+
 async function request<T>(
   url: string,
   options?: RequestInit
@@ -29,7 +43,9 @@ async function request<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(url, {
+  const resolvedUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+
+  const res = await fetch(resolvedUrl, {
     ...options,
     headers,
   });
@@ -37,24 +53,85 @@ async function request<T>(
   const data = await res.json().catch(() => ({}));
 
   if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
   }
 
   return data as T;
 }
 
 export const api = {
-  getServices: () =>
-    request<{ services: ServiceItem[] }>('/api/services'),
+  logSiteEvent: (
+    eventType: 'page_view' | 'share' | 'like',
+    target: string,
+    visitorKey = ''
+  ) =>
+    request<{ recorded: boolean }>('/api/analytics/event', {
+      method: 'POST',
+      body: JSON.stringify({ eventType, target, visitorKey }),
+    }),
 
-  getLifePaths: () =>
-    request<{ lifePaths: LifePathItem[] }>('/api/life-paths'),
+  saveUserReport: (payload: {
+    reportType: 'numerology' | 'horoscope' | 'kundali' | 'nakshatra';
+    fullName: string;
+    email?: string;
+    dateOfBirth?: string;
+    gender?: string;
+    report: Record<string, unknown>;
+    shareWithAdmin?: boolean;
+  }) =>
+    request<{ id: number; saved: boolean }>('/api/reports', {
+      method: 'POST',
+      body: JSON.stringify({ ...payload, shareWithAdmin: payload.shareWithAdmin ?? true }),
+    }),
 
-  getSlots: () =>
-    request<{ slots: SlotItem[] }>('/api/slots'),
+  getServices: () => request<{ services: ServiceItem[] }>('/api/services'),
 
-  getReviews: () =>
-    request<{ reviews: ReviewItem[] }>('/api/reviews'),
+  getLifePaths: () => request<{ lifePaths: LifePathItem[] }>('/api/life-paths'),
+
+  getSlots: () => request<{ slots: SlotItem[] }>('/api/slots'),
+
+  getZoomSessions: () => request<{ sessions: ZoomSessionItem[] }>('/api/zoom-sessions'),
+
+  bookZoomSession: (
+    sessionId: number,
+    payload: { fullName: string; email: string; phone: string; question?: string }
+  ) =>
+    request<{
+      booking: {
+        id: number;
+        title: string;
+        startsAt: string;
+        durationMinutes: number;
+        meetingUrl: string;
+      };
+    }>(`/api/zoom-sessions/${sessionId}/book`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminZoomSessions: (adminKey: string) =>
+    request<{ sessions: ZoomSessionItem[] }>('/api/admin/zoom-sessions', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  createAdminZoomSession: (
+    adminKey: string,
+    payload: {
+      title: string;
+      description: string;
+      startsAt: string;
+      durationMinutes: number;
+      capacity: number;
+      meetingUrl: string;
+    }
+  ) =>
+    request<{ id: number; created: boolean }>('/api/admin/zoom-sessions', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify(payload),
+    }),
+
+  getReviews: () => request<{ reviews: ReviewItem[] }>('/api/reviews'),
 
   submitReview: (payload: {
     authorName: string;
@@ -69,9 +146,7 @@ export const api = {
     }),
 
   getMedia: () =>
-    request<{ videos: VideoMediaItem[]; gallery: GalleryMediaItem[] }>(
-      '/api/media'
-    ),
+    request<{ videos: VideoMediaItem[]; gallery: GalleryMediaItem[] }>('/api/media'),
 
   calculateNumerology: (payload: {
     fullName: string;
@@ -160,7 +235,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  verifyPayment: (orderId: string, simulatedMethod: string) =>
+  verifyPayment: (
+    orderId: string,
+    paymentId: string,
+    signature: string,
+    simulatedMethod?: string
+  ) =>
     request<{
       verified: boolean;
       receipt: PaymentReceipt;
@@ -172,16 +252,19 @@ export const api = {
       };
     }>('/api/payments/verify', {
       method: 'POST',
-      body: JSON.stringify({ orderId, simulatedMethod }),
+      body: JSON.stringify({ orderId, paymentId, signature, simulatedMethod }),
     }),
 
   logChatSession: (payload: {
-    challenge: string;
-    solution: string;
+    fullName?: string;
+    gender?: string;
+    challenge?: string;
+    solution?: string;
     serviceArea: string;
     selectedSlot?: string;
+    question?: string;
   }) =>
-    request<{ id: number }>('/api/chat/session', {
+    request<{ id: number; notifications?: unknown }>('/api/chat/session', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -194,20 +277,22 @@ export const api = {
         paidBookings: number;
         notificationsSent: number;
         chatInteractions: number;
+        pageViews: number;
+        uniqueVisitors: number;
+        contentShares: number;
+        contentLikes: number;
       };
       enquiries: Array<Record<string, unknown>>;
       bookings: Array<Record<string, unknown>>;
       notifications: Array<Record<string, unknown>>;
       chatSessions: Array<Record<string, unknown>>;
+      reports: Array<Record<string, unknown>>;
       settings: Record<string, string>;
     }>('/api/admin/dashboard', {
       headers: { 'x-admin-key': adminKey },
     }),
 
-  saveAdminSettings: (
-    adminKey: string,
-    settings: Record<string, string>
-  ) =>
+  saveAdminSettings: (adminKey: string, settings: Record<string, string>) =>
     request<{ success: boolean; message: string }>('/api/admin/settings', {
       method: 'POST',
       headers: { 'x-admin-key': adminKey },
@@ -215,20 +300,13 @@ export const api = {
     }),
 
   testAdminEmail: (adminKey: string, toEmail: string) =>
-    request<{ sent: boolean; mode: string; error?: string }>(
-      '/api/admin/test-email',
-      {
-        method: 'POST',
-        headers: { 'x-admin-key': adminKey },
-        body: JSON.stringify({ toEmail }),
-      }
-    ),
+    request<{ sent: boolean; mode: string; error?: string }>('/api/admin/test-email', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ toEmail }),
+    }),
 
-  updateEnquiryStatus: (
-    adminKey: string,
-    id: number,
-    status: string
-  ) =>
+  updateEnquiryStatus: (adminKey: string, id: number, status: string) =>
     request<{ updated: boolean }>(`/api/admin/enquiries/${id}`, {
       method: 'PATCH',
       headers: { 'x-admin-key': adminKey },
@@ -250,7 +328,6 @@ export const api = {
     }
   ) => {
     const formData = new FormData();
-
     formData.append('image', payload.image);
     formData.append('title', payload.title);
     formData.append('category', payload.category);

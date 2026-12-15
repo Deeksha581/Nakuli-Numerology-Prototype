@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from 'react';
+import { api } from '../api/client';
 import {
   Sparkles,
   CalendarDays,
@@ -412,6 +413,8 @@ export function FreeKundaliPage() {
   const [result, setResult] = useState<NumerologyResult | null>(null);
   const [error, setError] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [shareWithAdmin, setShareWithAdmin] = useState(false);
+  const [reportStatus, setReportStatus] = useState('');
 
   const update = (field: keyof BirthDetails, value: string) => {
     setDetails((previous) => ({ ...previous, [field]: value }));
@@ -422,7 +425,7 @@ export function FreeKundaliPage() {
 
   const labelClass = 'text-sm font-semibold text-[#F3E5AB]';
 
-  const generate = (event: FormEvent<HTMLFormElement>) => {
+  const generate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError('');
     setResult(null);
@@ -467,7 +470,20 @@ export function FreeKundaliPage() {
       return;
     }
 
-    setResult(calculateNumerology(details.dob));
+    const report = calculateNumerology(details.dob);
+    setResult(report);
+    setReportStatus('');
+    if (shareWithAdmin) {
+      try {
+        await api.saveUserReport({
+          reportType: 'numerology', fullName: details.fullName, dateOfBirth: details.dob,
+          gender: details.gender, report: { type: 'birth numerology report', values: report }, shareWithAdmin: true,
+        });
+        setReportStatus('Your report was shared with the admin team.');
+      } catch {
+        setReportStatus('The report is ready, but report sharing failed. Please retry.');
+      }
+    }
   };
 
   return (
@@ -682,6 +698,11 @@ export function FreeKundaliPage() {
                   </p>
                 )}
 
+                <label className="flex items-start gap-2 text-xs leading-5 text-[#B9C2D0]">
+                  <input type="checkbox" checked={shareWithAdmin} onChange={(event) => setShareWithAdmin(event.target.checked)} className="mt-1" />
+                  Optionally share the entered birth details and generated numerology results with the admin team. This does not generate a Vedic kundali.
+                </label>
+
                 <button
                   type="submit"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-4 text-sm font-extrabold text-[#080D18] transition hover:-translate-y-0.5"
@@ -693,6 +714,7 @@ export function FreeKundaliPage() {
 
               {result && (
                 <div className="mt-7 rounded-2xl border border-[#C59B27]/40 bg-[#080D18] p-5">
+                  {reportStatus && <p className="mb-3 text-center text-xs text-[#E6C76B]">{reportStatus}</p>}
                   <div className="text-center">
                     <span className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
                       Report Generated

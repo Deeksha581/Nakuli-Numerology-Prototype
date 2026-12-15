@@ -1,4 +1,6 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { api } from './api/client';
 import { Layout } from './components/Layout';
 import { AboutPage } from './pages/AboutPage';
 import { AdminPage } from './pages/AdminPage';
@@ -16,15 +18,39 @@ import { HoroscopePage } from './pages/HoroscopePage';
 import { StudentAuthPage } from './pages/StudentAuthPage';
 import ExplorePage from './pages/ExplorePage';
 import { TodayPage } from './pages/TodayPage';
+import { ZoomSessionsPage } from './pages/ZoomSessionsPage';
+
+function PageViewTracker() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    let visitorKey = '';
+    try {
+      visitorKey = localStorage.getItem('nakuli_visitor_key') || '';
+      if (!visitorKey) {
+        visitorKey = `v-${Math.random().toString(36).slice(2, 11)}`;
+        localStorage.setItem('nakuli_visitor_key', visitorKey);
+      }
+    } catch {
+      visitorKey = 'guest';
+    }
+
+    api.logSiteEvent('page_view', pathname, visitorKey).catch(() => {});
+  }, [pathname]);
+
+  return null;
+}
+
 export function App() {
   return (
     <BrowserRouter>
+      <PageViewTracker />
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/services" element={<ServicesPage />} />
-          <Route path="/marriage-compatibility" element={<MarriageCompatibilityPage />}/>
+          <Route path="/marriage-compatibility" element={<MarriageCompatibilityPage />} />
           <Route path="/why-choose-us" element={<WhyChooseUsPage />} />
           <Route path="/blog" element={<BlogPage />} />
           <Route path="/media" element={<MediaPage />} />
@@ -37,7 +63,7 @@ export function App() {
           <Route path="/student-login" element={<StudentAuthPage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/today" element={<TodayPage />} />
-
+          <Route path="/zoom-sessions" element={<ZoomSessionsPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

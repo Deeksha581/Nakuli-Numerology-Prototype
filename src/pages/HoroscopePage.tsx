@@ -1,5 +1,6 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
+import { api } from '../api/client';
 import {
   Sparkles,
   CalendarDays,
@@ -428,6 +429,8 @@ export function HoroscopePage() {
   const [selectedNumber, setSelectedNumber] = useState(1);
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
+  const [shareWithAdmin, setShareWithAdmin] = useState(false);
+  const [reportStatus, setReportStatus] = useState('');
   const [personalResult, setPersonalResult] = useState<ReturnType<typeof calculateNumbers> | null>(null);
   const [error, setError] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -445,7 +448,7 @@ export function HoroscopePage() {
 
   const allNumbers = useMemo(() => Array.from({ length: 9 }, (_, i) => i + 1), []);
 
-  function submitBirthDetails(event: FormEvent<HTMLFormElement>) {
+  async function submitBirthDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setPersonalResult(null);
@@ -473,6 +476,18 @@ export function HoroscopePage() {
     const result = calculateNumbers(dob);
     setPersonalResult(result);
     setSelectedNumber(result.lifePath);
+    setReportStatus('');
+    if (shareWithAdmin) {
+      try {
+        await api.saveUserReport({
+          reportType: 'horoscope', fullName: name.trim(), dateOfBirth: dob,
+          report: { type: 'numerology horoscope', values: result }, shareWithAdmin: true,
+        });
+        setReportStatus('Your report was shared with the admin team.');
+      } catch {
+        setReportStatus('The horoscope is ready, but report sharing failed. Please retry.');
+      }
+    }
   }
 
   const cardClass =
@@ -711,6 +726,11 @@ export function HoroscopePage() {
                   </p>
                 )}
 
+                <label className="flex items-start gap-2 text-xs leading-5 text-[#B9C2D0]">
+                  <input type="checkbox" checked={shareWithAdmin} onChange={(event) => setShareWithAdmin(event.target.checked)} className="mt-1" />
+                  Optionally share your name, birth date, and generated numerology horoscope with the admin team.
+                </label>
+
                 <button
                   type="submit"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-4 text-sm font-extrabold text-[#080D18] transition hover:-translate-y-0.5"
@@ -722,6 +742,7 @@ export function HoroscopePage() {
 
               {personalResult && (
                 <div className="mt-7 rounded-2xl border border-[#C59B27]/40 bg-[#080D18] p-5">
+                  {reportStatus && <p className="mb-3 text-center text-xs text-[#E6C76B]">{reportStatus}</p>}
                   <div className="text-center">
                     <span className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
                       Your Personal Results

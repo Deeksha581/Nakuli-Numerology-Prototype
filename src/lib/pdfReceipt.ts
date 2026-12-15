@@ -21,7 +21,7 @@ export function downloadReceiptPdf(receipt: PaymentReceipt) {
     'BT',
     '/F1 20 Tf',
     '36 750 Td',
-    '(Nagaika, Nakuli Numerology) Tj',
+    '(Nagaika, Nakuli, Nakshatra Numerology) Tj',
     'ET',
     'BT',
     '/F2 10 Tf',
@@ -31,7 +31,7 @@ export function downloadReceiptPdf(receipt: PaymentReceipt) {
     'BT',
     '/F2 9 Tf',
     '36 720 Td',
-    '(Level 3, Vishwakarma Prestige, 100 Feet Road, Indiranagar, Bengaluru, 560038) Tj',
+    '(P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005) Tj',
     'ET',
     // Gold separator line
     '0.77 0.61 0.15 RG',
@@ -147,7 +147,7 @@ export function downloadReceiptPdf(receipt: PaymentReceipt) {
     'BT',
     '/F2 8 Tf',
     '140 180 Td',
-    '(This is an official computer-generated receipt from Nagaika, Nakuli Numerology - numerologybangalore.in) Tj',
+    '(This is an official computer-generated receipt from Nagaika, Nakuli, Nakshatra Numerology - numerologybangalore.in) Tj',
     'ET',
   ];
 

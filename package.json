@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Nagaika, Nakuli Numerology - Full-Stack Numerology & Consultancy Platform (numerologybangalore.in)",
+  "description": "Nagaika, Nakuli, Nakshatra Numerology - Full-Stack Numerology & Consultancy Platform (numerologybangalore.in)",
   "scripts": {
     "dev": "concurrently -k -n API,WEB -c cyan,gold \"node --watch server/index.js\" \"vite\"",
     "build": "vite build",
@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
     "lucide-react": "^0.511.0",

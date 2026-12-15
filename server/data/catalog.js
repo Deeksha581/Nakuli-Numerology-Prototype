@@ -1,5 +1,5 @@
 export const BRAND_PROFILE = {
-  name: 'Nagaika, Nakuli Numerology',
+  name: 'Nagaika, Nakuli, Nakshatra Numerology',
   shortTitle: 'NUMEROLOGY CONSULTANCY',
   tagline: 'Your Trusted Financial & Life Guidance Partner',
   subTagline:
@@ -9,7 +9,7 @@ export const BRAND_PROFILE = {
   email: 'contact@numerologybangalore.in',
   phone: '+91 98450 27108',
   whatsappNumber: '919845610894',
-  address: 'Level 3, Vishwakarma Prestige, 100 Feet Road, Indiranagar, Bengaluru, Karnataka 560038',
+  address: 'P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005',
   operatingHours: 'Mon – Sat: 9:30 AM – 7:30 PM IST | Sun: By Prior Appointment',
   socialChannels: {
     instagram: 'https://www.instagram.com/Nagaika_nakuli_numerology/',
@@ -392,7 +392,7 @@ export const MEDIA_ITEMS = {
       videoUrl: '/media/numerology-overview.mp4',
       thumbnailUrl: '/media/gallery-consultation.svg',
       description:
-        'An introductory walkthrough on Mulank, Bhagyank, and practical corporate & career numerology alignment at Nagaika, Nakuli Numerology.',
+        'An introductory walkthrough on Mulank, Bhagyank, and practical corporate & career numerology alignment at Nagaika, Nakuli, Nakshatra Numerology.',
     },
     {
       id: 'vid-2',
@@ -422,7 +422,7 @@ export const MEDIA_ITEMS = {
   gallery: [
     {
       id: 'gal-1',
-      title: 'Indiranagar Private Consultation Suite',
+      title: 'Fraser Town Private Consultation Suite',
       category: 'Consultations',
       caption: 'One-on-one Birth-Date & Horoscope analysis workspace in Bengaluru.',
       imageUrl: '/media/gallery-consultation.svg',

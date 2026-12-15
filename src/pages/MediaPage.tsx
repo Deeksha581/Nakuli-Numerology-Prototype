@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Film,
   Image as ImageIcon,
+  Lock,
   Play,
   Plus,
+  ShieldCheck,
+  Sparkles,
   Upload,
   X,
 } from 'lucide-react';
@@ -13,6 +17,40 @@ import { api } from '../api/client';
 import type { GalleryMediaItem, VideoMediaItem } from '../types';
 
 type MediaCategory = 'All' | 'Events' | 'Consultations' | 'Testimonials';
+
+const MEMBERSHIP_PRICE_INR = 20;
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, handler: (resp: unknown) => void) => void;
+    };
+  }
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(true));
+      existing.addEventListener('error', () => resolve(false));
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 function toEmbedUrl(rawUrl: string): { url: string; sourceType: 'youtube' | 'vimeo' | 'mp4' } {
   const trimmed = rawUrl.trim();
@@ -83,7 +121,22 @@ export function MediaPage() {
   const [activeVideo, setActiveVideo] = useState<VideoMediaItem | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // Add video form (YouTube/Vimeo or Native MP4 Upload)
+  // ₹20 Membership State for YouTube videos
+  const [hasMemberPass, setHasMemberPass] = useState<boolean>(() => {
+    try {
+      return Boolean(localStorage.getItem('nakuli_yt_member_pass'));
+    } catch {
+      return false;
+    }
+  });
+  const [showMembershipModal, setShowMembershipModal] = useState(false);
+  const [memberEmail, setMemberEmail] = useState('');
+  const [memberPhone, setMemberPhone] = useState('');
+  const [memberError, setMemberError] = useState('');
+  const [purchasingMembership, setPurchasingMembership] = useState(false);
+  const [pendingVideoAfterUnlock, setPendingVideoAfterUnlock] = useState<VideoMediaItem | null>(null);
+
+  // Add video form
   const [newTitle, setNewTitle] = useState('');
   const [newLink, setNewLink] = useState('');
   const [newCat, setNewCat] = useState<'Events' | 'Consultations' | 'Testimonials'>('Consultations');
@@ -92,8 +145,8 @@ export function MediaPage() {
     api
       .getMedia()
       .then((d) => {
-        setVideos(d.videos);
-        setGallery(d.gallery);
+        setVideos(d.videos || []);
+        setGallery(d.gallery || []);
       })
       .catch(() => {});
   }, []);
@@ -101,7 +154,111 @@ export function MediaPage() {
   const filteredGallery = gallery.filter((g) => filter === 'All' || g.category === filter);
   const filteredVideos = videos.filter((v) => filter === 'All' || v.category === filter);
 
-  const handleAddExternalVideo = (e: React.FormEvent) => {
+  const handleVideoClick = (vid: VideoMediaItem) => {
+    if (vid.sourceType === 'youtube' && !hasMemberPass) {
+      setPendingVideoAfterUnlock(vid);
+      setMemberError('');
+      setShowMembershipModal(true);
+      return;
+    }
+    setActiveVideo(vid);
+  };
+
+  const handleBuyMembership = async (e: FormEvent) => {
+    e.preventDefault();
+    setMemberError('');
+    setPurchasingMembership(true);
+
+    try {
+      const orderRes = await fetch('/api/membership/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: memberEmail.trim(),
+          phone: memberPhone.trim(),
+        }),
+      });
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || 'Could not initiate ₹20 membership order.');
+      }
+
+      const scriptOk = await loadRazorpayCheckoutScript();
+      if (!scriptOk || !window.Razorpay) {
+        throw new Error('Could not load Razorpay checkout.');
+      }
+
+      const rzp = new window.Razorpay({
+        key: orderData.razorpayKeyId,
+        amount: MEMBERSHIP_PRICE_INR * 100,
+        currency: 'INR',
+        name: 'Nagaika, Nakuli, Nakshatra Numerology',
+        description: `YouTube Member Pass (₹${MEMBERSHIP_PRICE_INR})`,
+        order_id: orderData.orderId,
+        prefill: {
+          email: memberEmail.trim(),
+          contact: memberPhone.trim(),
+        },
+        theme: {
+          color: '#C59B27',
+        },
+        handler: async (response: {
+          razorpay_order_id?: string;
+          razorpay_payment_id?: string;
+          razorpay_signature?: string;
+        }) => {
+          try {
+            const verifyRes = await fetch('/api/membership/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: response.razorpay_order_id || orderData.orderId,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
+                email: memberEmail.trim(),
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok || !verifyData.verified) {
+              throw new Error(verifyData.error || 'Membership payment verification failed.');
+            }
+
+            try {
+              localStorage.setItem(
+                'nakuli_yt_member_pass',
+                verifyData.memberPassToken || verifyData.paymentId
+              );
+            } catch {
+              // Ignore storage errors
+            }
+
+            setHasMemberPass(true);
+            setShowMembershipModal(false);
+            if (pendingVideoAfterUnlock) {
+              setActiveVideo(pendingVideoAfterUnlock);
+              setPendingVideoAfterUnlock(null);
+            }
+          } catch (err) {
+            setMemberError(err instanceof Error ? err.message : 'Verification failed.');
+          } finally {
+            setPurchasingMembership(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setPurchasingMembership(false);
+          },
+        },
+      });
+
+      rzp.open();
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : 'Unable to start ₹20 membership.');
+      setPurchasingMembership(false);
+    }
+  };
+
+  const handleAddExternalVideo = (e: FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newLink.trim()) return;
     const parsed = toEmbedUrl(newLink);
@@ -120,7 +277,7 @@ export function MediaPage() {
     setNewLink('');
   };
 
-  const handleMp4Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleMp4Upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const objectUrl = URL.createObjectURL(file);
@@ -133,7 +290,9 @@ export function MediaPage() {
       sourceType: 'mp4',
       videoUrl: objectUrl,
       thumbnailUrl: thumb,
-      description: `Native MP4 upload (${(file.size / (1024 * 1024)).toFixed(2)} MB) with auto-generated thumbnail.`,
+      description: `Native MP4 upload (${(file.size / (1024 * 1024)).toFixed(
+        2
+      )} MB) with auto-generated thumbnail.`,
     };
     setVideos((prev) => [created, ...prev]);
     setActiveVideo(created);
@@ -151,12 +310,34 @@ export function MediaPage() {
             Video Streaming &amp; Visual Gallery
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Watch webinars and client testimonials via embedded YouTube/Vimeo streams or test
-            native MP4 uploads with automatic thumbnail generation.
+            YouTube videos require a <strong>₹{MEMBERSHIP_PRICE_INR} Membership</strong>. Unlock once
+            to watch all YouTube sessions.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!hasMemberPass) {
+                setMemberError('');
+                setShowMembershipModal(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+              hasMemberPass
+                ? 'bg-emerald-500 text-slate-950'
+                : 'border border-[#E6C76B] bg-[#E6C76B]/15 text-[#E6C76B] hover:bg-[#E6C76B]/25'
+            }`}
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>
+              {hasMemberPass
+                ? 'YouTube Member Active'
+                : `₹${MEMBERSHIP_PRICE_INR} Membership for YouTube`}
+            </span>
+          </button>
+
           {(['All', 'Events', 'Consultations', 'Testimonials'] as MediaCategory[]).map((cat) => (
             <button
               key={cat}
@@ -176,13 +357,12 @@ export function MediaPage() {
 
       {/* Video Streaming Section */}
       <section className="mt-12">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#8F6B12]">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
           <Film className="h-4 w-4" />
           <span>Video Streaming &amp; Embedded Player</span>
         </div>
 
-        {/* Interactive Uploader / Embed Adder */}
-        <div className="mt-4 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 lg:grid-cols-12">
+        <div className="mt-4 grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 lg:grid-cols-12">
           <form onSubmit={handleAddExternalVideo} className="grid gap-3 sm:grid-cols-4 lg:col-span-8">
             <input
               type="text"
@@ -235,46 +415,65 @@ export function MediaPage() {
         </div>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredVideos.map((vid) => (
-            <div
-              key={vid.id}
-              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xs transition hover:border-[#C59B27]"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveVideo(vid)}
-                className="relative block aspect-video w-full overflow-hidden bg-slate-950 text-left"
+          {filteredVideos.map((vid) => {
+            const lockedYouTube = vid.sourceType === 'youtube' && !hasMemberPass;
+            return (
+              <div
+                key={vid.id}
+                className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-xs transition hover:border-[#C59B27]"
               >
-                <img
-                  src={vid.thumbnailUrl}
-                  alt={vid.title}
-                  loading="lazy"
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                />
-                <div className="absolute inset-0 flex items-center justify-center bg-slate-950/35 transition group-hover:bg-slate-950/50">
-                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#C59B27] text-slate-950 shadow-xl">
-                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                <button
+                  type="button"
+                  onClick={() => handleVideoClick(vid)}
+                  className="relative block aspect-video w-full overflow-hidden bg-slate-950 text-left"
+                >
+                  <img
+                    src={vid.thumbnailUrl}
+                    alt={vid.title}
+                    loading="lazy"
+                    className={`h-full w-full object-cover transition duration-300 group-hover:scale-105 ${
+                      lockedYouTube ? 'blur-xs opacity-60' : ''
+                    }`}
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-950/35 transition group-hover:bg-slate-950/50">
+                    {lockedYouTube ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6C76B] px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+                        <Lock className="h-4 w-4" />
+                        <span>₹{MEMBERSHIP_PRICE_INR} Membership</span>
+                      </span>
+                    ) : (
+                      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#C59B27] text-slate-950 shadow-xl">
+                        <Play className="ml-0.5 h-6 w-6 fill-current" />
+                      </span>
+                    )}
+                  </div>
+                  <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold text-white">
+                    {vid.duration}
                   </span>
+                </button>
+                <div className="p-5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F6B12]">
+                    {vid.category} • {vid.sourceType.toUpperCase()}
+                    {vid.sourceType === 'youtube' ? ` • ₹${MEMBERSHIP_PRICE_INR} MEMBER` : ''}
+                  </span>
+                  <h2 className="font-display mt-1 text-xl font-bold text-slate-950">
+                    {vid.title}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    {lockedYouTube
+                      ? `Unlock with ₹${MEMBERSHIP_PRICE_INR} membership to stream YouTube videos.`
+                      : vid.description}
+                  </p>
                 </div>
-                <span className="absolute bottom-3 right-3 rounded-md bg-slate-950/80 px-2 py-0.5 text-[11px] font-semibold text-white">
-                  {vid.duration}
-                </span>
-              </button>
-              <div className="p-5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8F6B12]">
-                  {vid.category} • {vid.sourceType.toUpperCase()}
-                </span>
-                <h2 className="font-display mt-1 text-xl font-bold text-slate-950">{vid.title}</h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{vid.description}</p>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
       {/* Photo Gallery Section */}
       <section className="mt-16">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#8F6B12]">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
           <ImageIcon className="h-4 w-4" />
           <span>Gallery &amp; Visual Showcase</span>
         </div>
@@ -285,7 +484,7 @@ export function MediaPage() {
               key={item.id}
               type="button"
               onClick={() => setLightboxIndex(idx)}
-              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-left shadow-xs transition hover:border-[#C59B27] hover:shadow-md"
+              className="group overflow-hidden rounded-3xl border border-slate-200 bg-white text-left text-slate-900 shadow-xs transition hover:border-[#C59B27] hover:shadow-md"
             >
               <div className="aspect-[16/10] overflow-hidden bg-slate-900">
                 <img
@@ -308,6 +507,78 @@ export function MediaPage() {
           ))}
         </div>
       </section>
+
+      {/* ₹20 Membership Unlock Modal */}
+      {showMembershipModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#C59B27]/50 bg-white p-6 text-slate-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-5 w-5 text-[#8F6B12]" />
+                <h3 className="font-display text-xl font-bold text-slate-950">
+                  YouTube Membership — ₹{MEMBERSHIP_PRICE_INR}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMembershipModal(false)}
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-600">
+              Pay <strong>₹{MEMBERSHIP_PRICE_INR}</strong> via Razorpay to unlock full YouTube video
+              access on this site.
+            </p>
+
+            <form onSubmit={handleBuyMembership} className="mt-4 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700">Email (Optional)</label>
+                <input
+                  type="email"
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700">Phone (Optional)</label>
+                <input
+                  type="tel"
+                  value={memberPhone}
+                  onChange={(e) => setMemberPhone(e.target.value)}
+                  placeholder="+91 98456 10894"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
+                />
+              </div>
+
+              {memberError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5 text-[11px] font-semibold text-rose-700">
+                  {memberError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={purchasingMembership}
+                className="w-full rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] py-3 text-xs font-extrabold uppercase tracking-wider text-slate-950 hover:brightness-110 disabled:opacity-60"
+              >
+                {purchasingMembership
+                  ? 'Opening Razorpay...'
+                  : `Pay ₹${MEMBERSHIP_PRICE_INR} & Unlock YouTube`}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Video Lightbox Modal */}
       {activeVideo && (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -26,6 +27,18 @@ declare global {
   }
 }
 
+interface PendingOrderState {
+  referenceCode: string;
+  orderId: string;
+  amount: number;
+  currency: string;
+  gateway: string;
+  serviceTitle: string;
+  slotDate: string;
+  slotTime: string;
+  razorpayKeyId?: string;
+}
+
 export function BookingPage() {
   const [searchParams] = useSearchParams();
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -40,29 +53,20 @@ export function BookingPage() {
     searchParams.get('service') || 'personal-numerology-reading'
   );
   const [selectedSlotId, setSelectedSlotId] = useState('');
-  const [gateway, setGateway] = useState<'razorpay' | 'cashfree' | 'paypal' | 'hardship_waiver'>(
-    'razorpay'
-  );
+  const [gateway, setGateway] = useState<'razorpay' | 'hardship_waiver'>('razorpay');
   const [notes, setNotes] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [pendingOrder, setPendingOrder] = useState<{
-    referenceCode: string;
-    orderId: string;
-    amount: number;
-    currency: string;
-    gateway: string;
-    serviceTitle: string;
-    slotDate: string;
-    slotTime: string;
-    razorpayKeyId?: string;
-  } | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<PendingOrderState | null>(null);
   const [receipt, setReceipt] = useState<PaymentReceipt | null>(null);
   const [notificationInfo, setNotificationInfo] = useState<{
     clientEmailSent?: boolean;
     clientEmailMode?: string;
   } | null>(null);
+
+  const selectedPlan = searchParams.get('plan');
+  const womenOfferStatus = searchParams.get('womenOffer');
 
   useEffect(() => {
     const dobParam = searchParams.get('dob');
@@ -70,76 +74,138 @@ export function BookingPage() {
 
     api
       .getServices()
-      .then((d) => setServices(d.services))
+      .then((d) => {
+        const list = d.services || [];
+        setServices(list);
+        const paramService = searchParams.get('service');
+        if (paramService && list.some((s) => s.id === paramService)) {
+          setServiceId(paramService);
+        } else if (list[0]?.id) {
+          setServiceId(list[0].id);
+        }
+      })
       .catch(() => {});
+
     api
       .getSlots()
       .then((d) => {
-        const available = d.slots.filter((s) => s.available);
+        const available = (d.slots || []).filter((s) => s.available);
         setSlots(available);
         if (available[0]) setSelectedSlotId(available[0].id);
       })
       .catch(() => {});
   }, [searchParams]);
 
+  useEffect(() => {
+    const isMarriage = searchParams.get('service') === 'marriage-compatibility';
+    if (!isMarriage) return;
+
+    const planLabel = selectedPlan
+      ? `${selectedPlan.toUpperCase()} Package`
+      : 'Marriage Compatibility';
+    const offerNote =
+      womenOfferStatus === 'pending'
+        ? "Women's 50% Offer Requested (PENDING ADMIN VERIFICATION)"
+        : 'Standard Package Rate';
+
+    setNotes((prev) =>
+      prev.trim() ? prev : `Marriage Compatibility — ${planLabel} | ${offerNote}`
+    );
+  }, [searchParams, selectedPlan, womenOfferStatus]);
+
   const activeService = services.find((s) => s.id === serviceId) || services[0];
+  const resolvedServiceId = activeService?.id || serviceId;
   const isFreeService = activeService?.priceInr === 0;
 
   useEffect(() => {
     if (isFreeService) {
       setGateway('hardship_waiver');
-    } else if (gateway === 'hardship_waiver') {
-      setGateway('razorpay');
+    } else {
+      setGateway((prev) => (prev === 'hardship_waiver' ? 'razorpay' : prev));
     }
-  }, [isFreeService, gateway]);
+  }, [isFreeService]);
 
-  const triggerLiveRazorpayModal = (order: {
-    referenceCode: string;
-    orderId: string;
-    amount: number;
-    currency: string;
-    serviceTitle: string;
-    razorpayKeyId?: string;
-  }) => {
-    if (typeof window !== 'undefined' && window.Razorpay) {
-      try {
-        const rzp = new window.Razorpay({
-          key: order.razorpayKeyId || 'rzp_test_NagaikaDemo',
-          amount: order.amount * 100,
-          currency: order.currency || 'INR',
-          name: 'Nagaika, Nakuli Numerology',
-          description: `${order.serviceTitle} (${order.referenceCode})`,
-          image: '/logo-mark.svg',
-          order_id: order.orderId.startsWith('RAZORPAY') ? undefined : undefined,
-          prefill: {
-            name: fullName,
-            email: email,
-            contact: phone,
-          },
-          theme: {
-            color: '#C59B27',
-          },
-          handler: function (response: { razorpay_payment_id?: string }) {
-            handleCompletePayment(`Razorpay Live Gateway (Payment ID: ${response.razorpay_payment_id || 'RZP-LIVE'})`);
-          },
-          modal: {
-            ondismiss: function () {
-              setLoading(false);
-            },
-          },
-        });
-        rzp.open();
-        return true;
-      } catch {
-        return false;
-      }
+  const handleCompletePayment = async (
+    orderId: string,
+    paymentId: string,
+    signature: string
+  ) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await api.verifyPayment(orderId, paymentId, signature);
+      setReceipt(res.receipt);
+      setNotificationInfo({
+        clientEmailSent: res.notifications?.clientEmail?.sent,
+        clientEmailMode: res.notifications?.clientEmail?.mode,
+      });
+      setPendingOrder(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Payment verification failed.');
+    } finally {
+      setLoading(false);
     }
-    return false;
   };
 
-  const handleCreateOrder = async (e: React.FormEvent) => {
+  const triggerLiveRazorpayModal = (order: PendingOrderState): boolean => {
+    if (typeof window === 'undefined' || !window.Razorpay) {
+      return false;
+    }
+
+    try {
+      const rzp = new window.Razorpay({
+        key: order.razorpayKeyId || 'rzp_test_NagaikaDemo',
+        amount: Math.round(Number(order.amount) * 100),
+        currency: order.currency || 'INR',
+        name: 'Nagaika, Nakuli, Nakshatra Numerology',
+        description: `${order.serviceTitle} (${order.referenceCode})`,
+        image: '/logo-mark.svg',
+        order_id: order.orderId,
+        prefill: {
+          name: fullName,
+          email: email,
+          contact: phone,
+        },
+        theme: {
+          color: '#C59B27',
+        },
+        handler: function (response: {
+          razorpay_order_id?: string;
+          razorpay_payment_id?: string;
+          razorpay_signature?: string;
+        }) {
+          if (
+            response.razorpay_order_id &&
+            response.razorpay_payment_id &&
+            response.razorpay_signature
+          ) {
+            void handleCompletePayment(
+              response.razorpay_order_id,
+              response.razorpay_payment_id,
+              response.razorpay_signature
+            );
+          } else {
+            setLoading(false);
+            setError('Razorpay did not return the required verification details.');
+          }
+        },
+        modal: {
+          ondismiss: function () {
+            setLoading(false);
+          },
+        },
+      });
+      rzp.open();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCreateOrder = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+
     const slot = slots.find((s) => s.id === selectedSlotId);
     if (!slot) {
       setError('Please pick an available consultation slot.');
@@ -147,13 +213,15 @@ export function BookingPage() {
     }
 
     setLoading(true);
+    let keepLoadingForModal = false;
+
     try {
       const res = await api.createPaymentOrder({
         fullName,
         email,
         phone,
         dob,
-        serviceId,
+        serviceId: resolvedServiceId,
         clientType,
         slotDate: slot.date,
         slotTime: slot.time,
@@ -188,37 +256,19 @@ export function BookingPage() {
         }
       } else {
         setPendingOrder(booking);
-        // If razorpay, attempt launch
         if (booking.gateway === 'razorpay') {
           const launched = triggerLiveRazorpayModal(booking);
-          if (!launched) {
-            // Keep pending order modal open for instant payment completion
+          if (launched) {
+            keepLoadingForModal = true;
           }
         }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to initiate booking order.');
     } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCompletePayment = async (method: string) => {
-    if (!pendingOrder) return;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await api.verifyPayment(pendingOrder.orderId, method);
-      setReceipt(res.receipt);
-      setNotificationInfo({
-        clientEmailSent: res.notifications?.clientEmail?.sent,
-        clientEmailMode: res.notifications?.clientEmail?.mode,
-      });
-      setPendingOrder(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment verification failed.');
-    } finally {
-      setLoading(false);
+      if (!keepLoadingForModal) {
+        setLoading(false);
+      }
     }
   };
 
@@ -233,12 +283,12 @@ export function BookingPage() {
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
           Reserve a 1-on-1 personal, financial/loan-aligned, or B2B corporate consultation with
-          verified Razorpay (UPI/Cards), Cashfree (India INR), and PayPal (International USD) checkout.
+          secure Razorpay checkout and server-side payment verification.
         </p>
       </div>
 
       {receipt ? (
-        <div className="mt-10 rounded-3xl border border-emerald-300 bg-white p-8 shadow-lg">
+        <div className="mt-10 rounded-3xl border border-emerald-300 bg-white p-8 text-slate-900 shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
             <div className="flex items-center gap-3">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
@@ -273,7 +323,6 @@ export function BookingPage() {
             </div>
           </div>
 
-          {/* Email dispatch alert strip */}
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900">
             <div className="flex items-center gap-2 font-semibold">
               <Mail className="h-4 w-4 text-amber-700" />
@@ -282,10 +331,16 @@ export function BookingPage() {
             <p className="mt-1 text-slate-700">
               Confirmation logged for <strong>{receipt.customerEmail}</strong>. (Delivery mode:{' '}
               <span className="font-mono font-bold text-slate-900">
-                {notificationInfo?.clientEmailSent ? 'LIVE_DISPATCHED (Inbox Delivered)' : 'DEV_SIMULATED (Logged in Admin Console)'}
+                {notificationInfo?.clientEmailSent
+                  ? 'LIVE_DISPATCHED (Inbox Delivered)'
+                  : notificationInfo?.clientEmailMode || 'DEV_SIMULATED (Logged in Admin Console)'}
               </span>
-              ). To connect your real personal Gmail or Twilio SMS numbers for direct inbox delivery, enter your SMTP app password in the{' '}
-              <a href="/admin" className="font-bold underline text-[#8F6B12]">Admin Notification Settings</a>.
+              ). To connect your real personal Gmail or Twilio SMS numbers for direct inbox delivery,
+              enter your SMTP app password in the{' '}
+              <a href="/admin" className="font-bold text-[#8F6B12] underline">
+                Admin Notification Settings
+              </a>
+              .
             </p>
           </div>
 
@@ -348,8 +403,21 @@ export function BookingPage() {
         <div className="mt-10 grid gap-8 lg:grid-cols-12">
           <form
             onSubmit={handleCreateOrder}
-            className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 lg:col-span-8"
+            className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xs sm:p-8 lg:col-span-8"
           >
+            {womenOfferStatus === 'pending' && (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+                <div className="font-bold">
+                  Women&apos;s 50% Offer — Pending Admin Verification
+                  {selectedPlan ? ` (${selectedPlan.toUpperCase()} Plan)` : ''}
+                </div>
+                <p className="mt-1 leading-relaxed text-amber-900">
+                  Your verification details were recorded for admin review. Final discount approval
+                  and payable amount confirmation are completed by the admin before final settlement.
+                </p>
+              </div>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="block text-xs font-semibold text-slate-700">Full Name *</label>
@@ -425,7 +493,7 @@ export function BookingPage() {
                   Select Service *
                 </label>
                 <select
-                  value={serviceId}
+                  value={resolvedServiceId}
                   onChange={(e) => setServiceId(e.target.value)}
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#C59B27] focus:outline-none"
                 >
@@ -475,11 +543,10 @@ export function BookingPage() {
               />
             </div>
 
-            {/* Payment Gateway Selection */}
             {!isFreeService && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Select Real Payment Method
+                  Select Payment Method
                 </label>
                 <div className="mt-2 grid gap-3 sm:grid-cols-3">
                   <button
@@ -495,33 +562,9 @@ export function BookingPage() {
                       <div className="text-xs font-bold">Razorpay (India)</div>
                       <Sparkles className="h-3.5 w-3.5 text-[#E6C76B]" />
                     </div>
-                    <div className="mt-0.5 text-[11px] opacity-80">UPI, GPay, PhonePe, Cards • INR</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setGateway('cashfree')}
-                    className={`rounded-2xl border p-3.5 text-left transition ${
-                      gateway === 'cashfree'
-                        ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                        : 'border-slate-200 bg-[#FAF8F5] text-slate-800'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">Cashfree (India)</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">Instant UPI &amp; NetBanking • INR</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setGateway('paypal')}
-                    className={`rounded-2xl border p-3.5 text-left transition ${
-                      gateway === 'paypal'
-                        ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                        : 'border-slate-200 bg-[#FAF8F5] text-slate-800'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">PayPal (International)</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">Global Cards &amp; Wallet • USD</div>
+                    <div className="mt-0.5 text-[11px] opacity-80">
+                      UPI, GPay, PhonePe, Cards • INR
+                    </div>
                   </button>
                 </div>
               </div>
@@ -548,7 +591,6 @@ export function BookingPage() {
             </button>
           </form>
 
-          {/* Summary Sidebar */}
           <aside className="space-y-5 lg:col-span-4">
             <div className="rounded-3xl bg-[#0F172A] p-6 text-white shadow-lg">
               <div className="text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
@@ -568,9 +610,7 @@ export function BookingPage() {
                       <span className="font-bold text-[#E6C76B]">
                         {isFreeService
                           ? '₹0 (Hardship Waiver)'
-                          : gateway === 'paypal'
-                            ? `$${activeService.priceUsd} USD`
-                            : `₹${activeService.priceInr.toLocaleString('en-IN')} INR`}
+                          : `₹${activeService.priceInr.toLocaleString('en-IN')} INR`}
                       </span>
                     </div>
                   </div>
@@ -585,13 +625,15 @@ export function BookingPage() {
               </div>
               <ul className="mt-3 space-y-2">
                 <li>
-                  • <strong>Indian Customers:</strong> Razorpay &amp; Cashfree supporting Google Pay, PhonePe, Paytm, RuPay, Visa, Mastercard, NetBanking in INR.
+                  <strong>Online payments:</strong> Razorpay checkout for UPI, cards, and supported
+                  banking methods.
                 </li>
                 <li>
-                  • <strong>International Customers:</strong> PayPal supported in USD.
+                  <strong>International Customers:</strong> Please contact us to arrange payment.
                 </li>
                 <li>
-                  • <strong>PDF Digital Receipts:</strong> Instantly available for download and printing upon payment.
+                  <strong>PDF Digital Receipts:</strong> Instantly available for download and printing
+                  upon payment.
                 </li>
               </ul>
               <div className="mt-4 flex items-center gap-1.5 text-[11px] text-emerald-700">
@@ -603,14 +645,13 @@ export function BookingPage() {
         </div>
       )}
 
-      {/* Real Gateway Checkout & Verification Modal */}
       {pendingOrder && (
         <div
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-md rounded-3xl border border-[#C59B27]/40 bg-white p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#8F6B12]">
@@ -628,39 +669,12 @@ export function BookingPage() {
               </div>
             </div>
 
-            <div className="mt-4 rounded-xl bg-slate-50 p-3 border border-slate-200 text-xs text-slate-700">
-              <div className="font-semibold text-slate-900">Direct Gateway Verification</div>
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+              <div className="font-semibold text-slate-900">Secure Razorpay checkout</div>
               <p className="mt-1">
-                Select your payment instrument below to complete the real transaction and generate your official PDF receipt:
+                Complete payment in Razorpay. Your booking is confirmed only after the server
+                verifies Razorpay&apos;s payment signature and captured status.
               </p>
-            </div>
-
-            <div className="mt-4 space-y-2.5">
-              {(pendingOrder.gateway === 'paypal'
-                ? [
-                    { name: 'PayPal Balance & One-Click Checkout (USD)', icon: '🅿️' },
-                    { name: 'International Credit / Debit Card via PayPal', icon: '💳' },
-                  ]
-                : [
-                    { name: 'UPI Fast Pay (Google Pay / PhonePe / Paytm / BHIM)', icon: '⚡' },
-                    { name: 'Credit / Debit Card (Visa, RuPay, Mastercard)', icon: '💳' },
-                    { name: 'NetBanking (HDFC, ICICI, SBI, Axis Bank)', icon: '🏦' },
-                  ]
-              ).map((method) => (
-                <button
-                  key={method.name}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleCompletePayment(method.name)}
-                  className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-[#FAF8F5] px-4 py-3 text-left text-xs font-semibold text-slate-900 transition hover:border-[#C59B27] hover:bg-[#C59B27]/15"
-                >
-                  <span className="flex items-center gap-2">
-                    <span>{method.icon}</span>
-                    <span>{method.name}</span>
-                  </span>
-                  <span className="text-[#8F6B12]">Authorize →</span>
-                </button>
-              ))}
             </div>
 
             {pendingOrder.gateway === 'razorpay' && (
@@ -678,7 +692,10 @@ export function BookingPage() {
 
             <button
               type="button"
-              onClick={() => setPendingOrder(null)}
+              onClick={() => {
+                setPendingOrder(null);
+                setLoading(false);
+              }}
               className="mt-4 w-full rounded-xl border border-slate-200 py-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               Cancel Checkout

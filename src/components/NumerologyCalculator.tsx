@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { Calculator, Sparkles } from 'lucide-react';
+import { api } from '../api/client';
 
 type CalculatorType =
   | 'birth'
@@ -94,8 +95,10 @@ export function NumerologyCalculator() {
   const [pala, setPala] = useState('');
   const [result, setResult] = useState<string[]>([]);
   const [error, setError] = useState('');
+  const [shareWithAdmin, setShareWithAdmin] = useState(false);
+  const [reportStatus, setReportStatus] = useState('');
 
-  const calculate = (event: React.FormEvent) => {
+  const calculate = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
     setResult([]);
@@ -220,6 +223,21 @@ export function NumerologyCalculator() {
       }
 
       setResult(output);
+      setReportStatus('');
+      if (shareWithAdmin) {
+        try {
+          await api.saveUserReport({
+            reportType: 'numerology',
+            fullName: name.trim() || 'Website visitor',
+            dateOfBirth: dob,
+            report: { calculator: labels[type], result: output },
+            shareWithAdmin: true,
+          });
+          setReportStatus('Your report was shared with the admin team.');
+        } catch {
+          setReportStatus('The calculation is ready, but report sharing failed. Please retry.');
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to calculate.');
     }
@@ -386,6 +404,11 @@ export function NumerologyCalculator() {
           </p>
         )}
 
+        <label className="sm:col-span-2 flex items-start gap-2 text-xs leading-5 text-slate-300">
+          <input type="checkbox" checked={shareWithAdmin} onChange={(event) => setShareWithAdmin(event.target.checked)} className="mt-1" />
+          Share this calculation and the details entered above with the admin team for follow-up. This is optional.
+        </label>
+
         <button
           type="submit"
           className="sm:col-span-2 flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-3.5 font-bold text-slate-950 transition hover:brightness-110"
@@ -397,6 +420,7 @@ export function NumerologyCalculator() {
 
       {result.length > 0 && (
         <div className="mt-6 rounded-2xl border border-[#C59B27]/40 bg-slate-900 p-5">
+          {reportStatus && <p className="mb-3 text-xs text-[#E6C76B]">{reportStatus}</p>}
           <h3 className="mb-4 text-lg font-bold text-[#E6C76B]">
             Your Calculation Result
           </h3>

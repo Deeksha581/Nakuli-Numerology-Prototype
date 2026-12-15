@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { createApp } from './app.js';
 import { getDb } from './db.js';
 
@@ -7,5 +8,7 @@ getDb();
 const app = createApp();
 
 app.listen(PORT, () => {
-  console.log(`Nagaika, Nakuli Numerology API server listening on http://localhost:${PORT}`);
+  console.log(
+    `Nagaika, Nakuli, Nakshatra Numerology API server listening on http://localhost:${PORT}`
+  );
 });

@@ -4,23 +4,12 @@ import {
   Video,
   Phone,
   MessageCircle,
-  Send,
   Youtube,
   Instagram,
   Linkedin,
-  Heart,
-  BriefcaseBusiness,
-  Building2,
-  UserRound,
-  Sparkles,
-  Star,
   ArrowRight,
   Clock,
   BookOpen,
-  Hash,
-  Car,
-  Smartphone,
-  Gift,
   CheckCircle2,
 } from "lucide-react";
 import { useState } from "react";
@@ -30,108 +19,9 @@ const WHATSAPP_LINK = `https://wa.me/${PHONE}?text=${encodeURIComponent(
 )}`;
 
 // Replace these with your official profile links.
-const TELEGRAM_LINK = "https://t.me/";
-const YOUTUBE_LINK = "https://youtube.com/";
-const INSTAGRAM_LINK = "https://instagram.com/";
-const LINKEDIN_LINK = "https://linkedin.com/";
-
-const services = [
-  {
-    icon: Sparkles,
-    title: "Personal Numerology Reading",
-    description:
-      "Understand your birth number, destiny number, life path and personal numerology profile.",
-    price: "Contact for fee",
-  },
-  {
-    icon: Heart,
-    title: "Marriage Compatibility",
-    description:
-      "Explore compatibility between two people through traditional numerology guidance.",
-    price: "Contact for fee",
-  },
-  {
-    icon: UserRound,
-    title: "Name Correction",
-    description:
-      "Numerology-based name analysis and spelling guidance.",
-    price: "Contact for fee",
-  },
-  {
-    icon: BriefcaseBusiness,
-    title: "Career & Job Guidance",
-    description:
-      "Explore numerology perspectives for career, professional direction and important decisions.",
-    price: "Contact for fee",
-  },
-  {
-    icon: Building2,
-    title: "Corporate Consultation",
-    description:
-      "Numerology-based guidance for business names and selected organisational decisions.",
-    price: "Contact for fee",
-  },
-  {
-    icon: Heart,
-    title: "Free Consultation",
-    description:
-      "Compassion-led consultation for people facing serious difficulties, subject to availability.",
-    price: "Free, subject to availability",
-  },
-  {
-    icon: Gift,
-    title: "Nakshatra Naming",
-    description:
-      "Explore traditional Nakshatra-based naming sounds and name selection.",
-    price: "Contact for fee",
-  },
-  {
-    icon: Hash,
-    title: "Mobile & Vehicle Number",
-    description:
-      "Explore traditional numerology interpretations of mobile and vehicle numbers.",
-    price: "Contact for fee",
-  },
-];
-
-const tools = [
-  {
-    icon: Star,
-    title: "Life Path Number",
-    description: "Discover your life path number from your date of birth.",
-    link: "/calculators",
-  },
-  {
-    icon: UserRound,
-    title: "Name Number",
-    description: "Explore the numerical value associated with your name.",
-    link: "/explore",
-  },
-  {
-    icon: Smartphone,
-    title: "Mobile Number",
-    description: "Explore the numerology of your mobile number.",
-    link: "/explore",
-  },
-  {
-    icon: Car,
-    title: "Vehicle Number",
-    description: "Explore the numerical value of your vehicle registration.",
-    link: "/explore",
-  },
-  {
-    icon: CalendarDays,
-    title: "Personal Day Number",
-    description: "Discover your personal day number.",
-    link: "/today",
-  },
-  {
-    icon: Gift,
-    title: "Lucky Number & Colour",
-    description: "Explore traditional lucky number and colour associations.",
-    link: "/explore",
-  },
-];
+const YOUTUBE_LINK = "https://www.youtube.com/@NagaikaNakuliNumerology";
+const INSTAGRAM_LINK = "https://www.instagram.com/Nagaika_nakuli_numerology/";
+const LINKEDIN_LINK = "https://www.linkedin.com/company/Nagaika-nakuli-numerology/";
 
 export function HomeExtraSections() {
   // PASTE YOUR GALLERY DATA HERE
@@ -203,7 +93,7 @@ export function HomeExtraSections() {
 
               <div className="flex flex-wrap gap-3">
                 <a
-                  href="/booking"
+                  href="/enquiry"
                   className="inline-flex items-center gap-2 rounded-lg bg-[#D5AD35] px-6 py-3 font-bold text-black hover:bg-[#E6C76B]"
                 >
                   <CalendarDays size={18} />
@@ -230,115 +120,20 @@ export function HomeExtraSections() {
               </h3>
               <p className="mb-6 leading-7 text-slate-300">
                 Prefer a face-to-face conversation from home? Request an
-                online meeting. Meeting details can be shared after
-                your appointment is confirmed.
+                online meeting. Choose an available time and book your session online.
               </p>
               <div className="mb-6 flex items-center gap-3 text-sm text-slate-400">
                 <Clock size={18} />
                 By appointment
               </div>
               <a
-                href="/booking"
+                href="/zoom-sessions"
                 className="flex items-center justify-center gap-2 rounded-lg border border-[#D5AD35] px-5 py-3 font-semibold text-[#E6C76B] hover:bg-[#D5AD35]/10"
               >
-                Request a Zoom Meeting
+                Book a Zoom Session
                 <ArrowRight size={17} />
               </a>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SERVICES */}
-      <section className="px-5 py-16">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-10 text-center">
-            <p className="mb-3 text-sm font-bold uppercase tracking-[3px] text-[#E6C76B]">
-              Personal & Professional Guidance
-            </p>
-            <h2 className="text-3xl font-bold md:text-4xl">
-              Our Numerology Services
-            </h2>
-            <p className="mt-3 text-slate-400">
-              Explore our consultation and guidance services.
-            </p>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => {
-              const Icon = service.icon;
-              return (
-                <div
-                  key={service.title}
-                  className="rounded-2xl border border-slate-700 bg-[#111B2D] p-6 transition hover:-translate-y-1 hover:border-[#D5AD35]"
-                >
-                  <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-[#352B4B] text-[#E6C76B]">
-                    <Icon size={24} />
-                  </div>
-                  <h3 className="mb-3 text-lg font-bold text-[#F3E5AB]">
-                    {service.title}
-                  </h3>
-                  <p className="mb-5 min-h-[72px] text-sm leading-6 text-slate-400">
-                    {service.description}
-                  </p>
-                  <p className="mb-5 font-semibold text-[#E6C76B]">
-                    {service.price}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <a
-                      href="/booking"
-                      className="rounded-lg bg-[#D5AD35] px-4 py-2 text-sm font-bold text-black hover:bg-[#E6C76B]"
-                    >
-                      Enquire Now
-                    </a>
-                    <a
-                      href={WHATSAPP_LINK}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-slate-600 px-4 py-2 text-sm font-semibold text-[#E6C76B] hover:border-[#D5AD35]"
-                    >
-                      WhatsApp
-                    </a>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* FREE NUMEROLOGY TOOLS */}
-      <section className="border-y border-slate-800 bg-[#0D1526] px-5 py-16">
-        <div className="mx-auto max-w-6xl">
-          <div className="mb-10 text-center">
-            <p className="mb-3 text-sm font-bold uppercase tracking-[3px] text-[#E6C76B]">
-              Discover Your Numbers
-            </p>
-            <h2 className="text-3xl font-bold">Free Numerology Tools</h2>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {tools.map((tool) => {
-              const Icon = tool.icon;
-              return (
-                <div
-                  key={tool.title}
-                  className="rounded-xl border border-slate-700 bg-[#111B2D] p-6 text-center hover:border-[#D5AD35]"
-                >
-                  <Icon className="mx-auto mb-4 text-[#E6C76B]" size={32} />
-                  <h3 className="mb-2 font-bold">{tool.title}</h3>
-                  <p className="mb-5 text-sm text-slate-400">
-                    {tool.description}
-                  </p>
-                  <a
-                    href={tool.link}
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#D5AD35] px-5 py-2 text-sm font-bold text-black"
-                  >
-                    Explore <ArrowRight size={15} />
-                  </a>
-                </div>
-              );
-            })}
           </div>
         </div>
       </section>
@@ -452,22 +247,6 @@ export function HomeExtraSections() {
                 Follow Our Community
               </h3>
               <div className="space-y-4">
-                <a
-                  href={TELEGRAM_LINK}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-4 rounded-xl border border-slate-700 p-4 hover:border-[#D5AD35]"
-                >
-                  <Send className="text-sky-400" size={25} />
-                  <span>
-                    <strong className="block">Join Telegram</strong>
-                    <span className="text-sm text-slate-400">
-                      Join our numerology community.
-                    </span>
-                  </span>
-                  <ArrowRight className="ml-auto" size={18} />
-                </a>
-
                 <a
                   href={YOUTUBE_LINK}
                   target="_blank"
@@ -598,7 +377,7 @@ export function HomeExtraSections() {
             our consultancy for personal guidance.
           </p>
           <a
-            href="/booking"
+            href="/enquiry"
             className="inline-flex items-center gap-2 rounded-lg bg-[#D5AD35] px-7 py-3 font-bold text-black hover:bg-[#E6C76B]"
           >
             Book Your Consultation

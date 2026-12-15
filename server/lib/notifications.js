@@ -242,13 +242,13 @@ export async function dispatchAdminNotifications({
     text: `Hello Admin,\n\n${summary}\n\nTimestamp: ${now}\nPlatform: ${BRAND_PROFILE.primaryDomain}`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #C59B27; border-radius: 12px; background: #0F172A; color: #FAF8F5;">
-        <h2 style="color: #E6C76B; margin-top: 0;">Nagaika, Nakuli Numerology</h2>
+        <h2 style="color: #E6C76B; margin-top: 0;">Nagaika, Nakuli, Nakshatra Numerology</h2>
         <p style="font-size: 14px; color: #CBD5E1;">New Notification Alert</p>
         <div style="background: #1E293B; padding: 15px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #C59B27;">
           <h3 style="margin: 0 0 10px 0; color: #FAF8F5;">${subject}</h3>
           <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #E2E8F0;">${summary}</p>
         </div>
-        <p style="font-size: 12px; color: #94A3B8;">Bengaluru Studio: Level 3, Vishwakarma Prestige, 100 Feet Road, Indiranagar, Bengaluru 560038</p>
+        <p style="font-size: 12px; color: #94A3B8;">Bengaluru Studio: P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005</p>
       </div>
     `,
   });
@@ -275,12 +275,12 @@ export async function dispatchAdminNotifications({
   if (clientEmail) {
     clientEmailResult = await sendRealEmail({
       to: clientEmail,
-      subject: `Confirmation: ${subject} - Nagaika, Nakuli Numerology`,
-      text: `Hello ${clientName || 'Valued Client'},\n\nThank you for reaching out to Nagaika, Nakuli Numerology (numerologybangalore.in).\n\n${summary}\n\nOur specialized numerology consultant will connect with you at your designated slot.\n\nWarm regards,\nNagaika, Nakuli Numerology Desk\nPhone: +91 98450 27108\nEmail: contact@numerologybangalore.in`,
+      subject: `Confirmation: ${subject} - Nagaika, Nakuli, Nakshatra Numerology`,
+      text: `Hello ${clientName || 'Valued Client'},\n\nThank you for reaching out to Nagaika, Nakuli, Nakshatra Numerology (numerologybangalore.in).\n\n${summary}\n\nOur specialized numerology consultant will connect with you at your designated slot.\n\nWarm regards,\nNagaika, Nakuli, Nakshatra Numerology Desk\nPhone: +91 98450 27108\nEmail: contact@numerologybangalore.in`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 16px; background: #FAF8F5; color: #0F172A;">
           <div style="text-align: center; border-bottom: 2px solid #C59B27; padding-bottom: 16px; margin-bottom: 20px;">
-            <h2 style="margin: 0; color: #0F172A; font-family: Georgia, serif;">Nagaika, Nakuli Numerology</h2>
+            <h2 style="margin: 0; color: #0F172A; font-family: Georgia, serif;">Nagaika, Nakuli, Nakshatra Numerology</h2>
             <p style="margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #8F6B12;">Your Trusted Financial Guidance Partner • numerologybangalore.in</p>
           </div>
           <p style="font-size: 15px;">Dear <strong>${clientName || 'Seeker'}</strong>,</p>
@@ -290,8 +290,8 @@ export async function dispatchAdminNotifications({
           </div>
           <p style="font-size: 13px; color: #475569;">You can print or download your verified official PDF receipt from the booking confirmation page at any time.</p>
           <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #64748B;">
-            <strong>Nagaika, Nakuli Numerology Bengaluru Studio</strong><br />
-            Level 3, Vishwakarma Prestige, 100 Feet Road, Indiranagar, Bengaluru, Karnataka 560038<br />
+            <strong>Nagaika, Nakuli, Nakshatra Numerology Bengaluru Studio</strong><br />
+            P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005<br />
             Direct Helpline: +91 98450 27108 | Email: contact@numerologybangalore.in
           </div>
         </div>

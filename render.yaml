@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: nakuli-numerology-demo
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true

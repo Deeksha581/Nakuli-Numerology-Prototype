@@ -1,11 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { HomeExtraSections } from "./HomeExtraSections.tsx";
+import { HomeExtraSections } from './HomeExtraSections';
 import {
   Calculator,
   CalendarDays,
-  Heart,
-  BriefcaseBusiness,
   Hash,
   Star,
   UserRound,
@@ -17,16 +15,48 @@ import {
   Sparkles,
   Clock,
   CheckCircle2,
-  Instagram,
-  Youtube,
-  Linkedin,
   Building2,
   Car,
   Smartphone,
+  MessageSquarePlus,
+  ShieldCheck,
 } from 'lucide-react';
-
 import GenZPricingSection from '../components/GenZPricingSection';
+import { api } from '../api/client';
 
+interface VisitorQueryComment {
+  id: string;
+  author: string;
+  topic: string;
+  comment: string;
+  createdAt: string;
+  adminReply?: string;
+  repliedAt?: string;
+}
+
+const COMMENTS_STORAGE_KEY = 'nakuli_visitor_queries_v1';
+
+const DEFAULT_QUERIES: VisitorQueryComment[] = [
+  {
+    id: 'q-home-1',
+    author: 'Ananya R.',
+    topic: "Women's 50% Offer",
+    comment:
+      'How does admin verification work for the Women 50% offer on compatibility packages?',
+    createdAt: 'Recently',
+    adminReply:
+      "Select Female and check the Women's 50% Offer option during verification. Admin confirms eligibility before final payment.",
+    repliedAt: 'Admin',
+  },
+  {
+    id: 'q-home-2',
+    author: 'Karthik M.',
+    topic: 'General Question',
+    comment:
+      'Can I check my Life Path number here first and then book a personal consultation?',
+    createdAt: 'Recently',
+  },
+];
 
 const tools = [
   {
@@ -79,51 +109,6 @@ const tools = [
   },
 ];
 
-const services = [
-  {
-    title: 'Personal Numerology Reading',
-    description:
-      'Understand your birth number, destiny number, life path and personal numerology profile.',
-    icon: UserRound,
-    price: 'Contact for fee',
-  },
-  {
-    title: 'Marriage Compatibility',
-    description:
-      'Explore compatibility between two people through traditional numerology.',
-    icon: Heart,
-    price: 'Contact for fee',
-  },
-  {
-    title: 'Name Correction',
-    description:
-      'Numerology-based name analysis and spelling guidance.',
-    icon: Sparkles,
-    price: 'Contact for fee',
-  },
-  {
-    title: 'Career Guidance',
-    description:
-      'Personal numerology consultation for career and professional direction.',
-    icon: BriefcaseBusiness,
-    price: 'Contact for fee',
-  },
-  {
-    title: 'Business Numerology',
-    description:
-      'Numerology-based guidance for business names and professional decisions.',
-    icon: Building2,
-    price: 'Contact for fee',
-  },
-  {
-    title: 'Free Consultation',
-    description:
-      'Compassion-led consultation for people facing serious financial difficulties, subject to availability.',
-    icon: Heart,
-    price: 'Free, subject to availability',
-  },
-];
-
 const lifePaths = [
   ['1', 'The Leader', 'Leadership, independence and ambition.'],
   ['2', 'The Diplomat', 'Cooperation, sensitivity and harmony.'],
@@ -147,39 +132,161 @@ function reduceNumber(value: number): number {
 
 function calculateLifePath(date: string): number | null {
   if (!date) return null;
-
   const digits = date.replaceAll('-', '');
   if (digits.length !== 8) return null;
 
   return reduceNumber(
-    digits.split('').reduce((sum, digit) => sum + Number(digit), 0),
+    digits.split('').reduce((sum, digit) => sum + Number(digit), 0)
   );
+}
+
+function getApiBaseUrl(): string {
+  const clientWithBase = api as unknown as { baseUrl?: string; apiUrl?: string };
+  if (clientWithBase.baseUrl) return clientWithBase.baseUrl.replace(/\/+$/, '');
+  if (clientWithBase.apiUrl) return clientWithBase.apiUrl.replace(/\/+$/, '');
+  return 'http://localhost:3001';
 }
 
 export function HomePage() {
   const [dob, setDob] = useState('');
   const [lifePath, setLifePath] = useState<number | null>(null);
 
+  const [comments, setComments] = useState<VisitorQueryComment[]>(() => {
+    try {
+      const raw = localStorage.getItem(COMMENTS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as VisitorQueryComment[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    return DEFAULT_QUERIES;
+  });
+
+  const [commentAuthor, setCommentAuthor] = useState('');
+  const [commentTopic, setCommentTopic] = useState('General Question');
+  const [commentText, setCommentText] = useState('');
+  const [commentNotice, setCommentNotice] = useState('');
+  const [isAdminReplyMode, setIsAdminReplyMode] = useState(false);
+  const [adminReplyDrafts, setAdminReplyDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COMMENTS_STORAGE_KEY, JSON.stringify(comments));
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [comments]);
+
+  useEffect(() => {
+    let active = true;
+    const baseUrl = getApiBaseUrl();
+
+    fetch(`${baseUrl}/api/visitor-queries`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { queries?: VisitorQueryComment[] } | VisitorQueryComment[] | null) => {
+        if (!active || !data) return;
+        const list = Array.isArray(data) ? data : data.queries;
+        if (Array.isArray(list) && list.length > 0) {
+          setComments(list);
+        }
+      })
+      .catch(() => {
+        // Fallback to localStorage / default items if endpoint is not active yet
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const calculate = () => {
     const result = calculateLifePath(dob);
     setLifePath(result);
   };
 
-  const whatsappLink =
-    'https://wa.me/919845610894?text=' +
-    encodeURIComponent('Hello, I would like to book a numerology consultation.');
+  async function handleCommentSubmit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setCommentNotice('');
+
+    const cleaned = commentText
+      .replace(/\b\d{4}\s?\d{4}\s?\d{4}\b/g, '[Aadhaar Redacted]')
+      .trim();
+
+    if (!cleaned) return;
+
+    const newComment: VisitorQueryComment = {
+      id: `q-${Date.now()}`,
+      author: commentAuthor.trim() || 'Visitor',
+      topic: commentTopic,
+      comment: cleaned,
+      createdAt: 'Just now',
+    };
+
+    setComments((prev) => [newComment, ...prev]);
+    setCommentText('');
+    setCommentNotice('Your note has been posted below.');
+
+    const baseUrl = getApiBaseUrl();
+    try {
+      await fetch(`${baseUrl}/api/visitor-queries`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newComment),
+      });
+    } catch {
+      // Kept locally in state & localStorage if backend endpoint is unavailable
+    }
+
+    try {
+      if (typeof api.logSiteEvent === 'function') {
+        await api.logSiteEvent('share', 'home_visitor_query_posted');
+      }
+    } catch {
+      // Non-blocking telemetry
+    }
+  }
+
+  async function handleSaveAdminReply(id: string) {
+    const replyText = (adminReplyDrafts[id] ?? '').trim();
+    if (!replyText) return;
+
+    const repliedAt = 'Admin';
+
+    setComments((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              adminReply: replyText,
+              repliedAt,
+            }
+          : item
+      )
+    );
+    setCommentNotice('Admin answer saved.');
+
+    const baseUrl = getApiBaseUrl();
+    try {
+      await fetch(`${baseUrl}/api/visitor-queries/${encodeURIComponent(id)}/reply`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ adminReply: replyText, repliedAt }),
+      });
+    } catch {
+      // Kept locally in state & localStorage if backend endpoint is unavailable
+    }
+  }
 
   return (
     <div className="min-h-screen overflow-hidden bg-[#080D18] text-white">
-
       {/* HERO SECTION */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#11152B] via-[#17112F] to-[#080D18]">
         <div className="pointer-events-none absolute -right-20 top-10 h-80 w-80 rounded-full bg-purple-700/20 blur-[100px]" />
         <div className="pointer-events-none absolute -left-20 bottom-0 h-72 w-72 rounded-full bg-yellow-500/10 blur-[100px]" />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 md:grid-cols-2 md:px-8 lg:py-28">
-
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 md:grid-cols-2 md:px-8 lg:py-24">
           <div>
             <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#E6C76B]/30 bg-[#E6C76B]/10 px-4 py-2 text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
               <Sparkles size={15} />
@@ -188,15 +295,13 @@ export function HomePage() {
 
             <h1 className="font-display text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">
               Discover the Power of Your
-              <span className="mt-2 block text-[#E6C76B]">
-                Numbers
-              </span>
+              <span className="mt-2 block text-[#E6C76B]">Numbers</span>
             </h1>
 
             <p className="mt-6 max-w-xl text-base leading-8 text-slate-300 md:text-lg">
-              Discover your birth number, life path, name numerology and
-              personal number patterns. Explore traditional numerology
-              guidance for your personal and professional journey.
+              Discover your birth number, life path, name numerology and personal
+              number patterns. Explore traditional numerology guidance for your
+              personal and professional journey.
             </p>
 
             <div className="mt-8 flex flex-wrap gap-4">
@@ -231,16 +336,14 @@ export function HomePage() {
           <div className="relative mx-auto w-full max-w-lg">
             <div className="absolute inset-5 rounded-full bg-[#C59B27]/20 blur-3xl" />
 
-            <div className="relative rounded-[2rem] border border-[#E6C76B]/30 bg-[#11182B]/80 p-7 shadow-2xl backdrop-blur-xl sm:p-10">
+            <div className="relative rounded-[2rem] border border-[#E6C76B]/30 bg-[#11152B]/80 p-7 shadow-2xl backdrop-blur-xl sm:p-10">
               <div className="text-center">
                 <p className="text-sm font-semibold uppercase tracking-[0.25em] text-[#E6C76B]">
                   The World of Numerology
                 </p>
-
                 <h2 className="mt-3 font-display text-3xl font-bold">
                   Numbers 1–9
                 </h2>
-
                 <p className="mt-2 text-sm text-slate-400">
                   Every number carries a unique traditional meaning.
                 </p>
@@ -248,17 +351,16 @@ export function HomePage() {
 
               <div className="mt-8 grid grid-cols-3 gap-3">
                 {lifePaths.map(([number, name]) => (
-                  <div
+                  <Link
+                    to="/blog"
                     key={number}
                     className="rounded-2xl border border-[#E6C76B]/20 bg-[#1C2540] p-4 text-center transition hover:border-[#E6C76B] hover:bg-[#302744]"
                   >
                     <div className="font-display text-4xl font-bold text-[#E6C76B]">
                       {number}
                     </div>
-                    <div className="mt-1 text-xs text-slate-300">
-                      {name}
-                    </div>
-                  </div>
+                    <div className="mt-1 text-xs text-slate-300">{name}</div>
+                  </Link>
                 ))}
               </div>
 
@@ -273,24 +375,21 @@ export function HomePage() {
         </div>
       </section>
 
+      <GenZPricingSection />
 
-<GenZPricingSection />
       {/* QUICK LIFE PATH CALCULATOR */}
       <section className="mx-auto max-w-7xl px-5 py-16 md:px-8">
         <div className="grid items-center gap-8 rounded-3xl border border-[#E6C76B]/25 bg-gradient-to-r from-[#17172E] to-[#211936] p-7 md:grid-cols-2 md:p-10">
-
           <div>
             <span className="text-sm font-bold uppercase tracking-widest text-[#E6C76B]">
               Free Numerology Calculator
             </span>
-
             <h2 className="mt-3 font-display text-3xl font-bold md:text-4xl">
               Find Your Life Path Number
             </h2>
-
             <p className="mt-4 leading-7 text-slate-300">
-              Enter your date of birth to calculate your life path number
-              using a traditional digit-reduction method.
+              Enter your date of birth to calculate your life path number using a
+              traditional digit-reduction method.
             </p>
           </div>
 
@@ -319,9 +418,7 @@ export function HomePage() {
 
             {lifePath !== null && (
               <div className="mt-5 rounded-xl border border-[#E6C76B]/40 bg-[#E6C76B]/10 p-5 text-center">
-                <p className="text-sm text-slate-300">
-                  Your Life Path Number
-                </p>
+                <p className="text-sm text-slate-300">Your Life Path Number</p>
                 <div className="my-2 font-display text-6xl font-bold text-[#E6C76B]">
                   {lifePath}
                 </div>
@@ -356,9 +453,21 @@ export function HomePage() {
 
         <div className="grid gap-5 md:grid-cols-3">
           {[
-            ['01', 'Enter Your Details', 'Enter your name or date of birth in the numerology tool.'],
-            ['02', 'Discover Your Numbers', 'Explore your birth number, life path and name number.'],
-            ['03', 'Consult Our Expert', 'Book a personal consultation for detailed guidance.'],
+            [
+              '01',
+              'Enter Your Details',
+              'Enter your name or date of birth in the numerology tool.',
+            ],
+            [
+              '02',
+              'Discover Your Numbers',
+              'Explore your birth number, life path and name number.',
+            ],
+            [
+              '03',
+              'Consult Our Expert',
+              'Book a personal consultation for detailed guidance.',
+            ],
           ].map(([number, title, description]) => (
             <div
               key={number}
@@ -433,90 +542,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
-      {/* CONSULTATION SERVICES */}
-      <section className="bg-gradient-to-b from-[#11172A] to-[#080D18] py-16">
-        <div className="mx-auto max-w-7xl px-5 md:px-8">
-          <div className="mb-10 text-center">
-            <p className="text-sm font-bold uppercase tracking-widest text-[#E6C76B]">
-              Personalised Guidance
-            </p>
-            <h2 className="mt-3 font-display text-3xl font-bold md:text-4xl">
-              Consult Our Numerologist
-            </h2>
-            <p className="mt-3 text-slate-400">
-              Explore personal and professional numerology consultation services.
-            </p>
-          </div>
 
-          <div className="mb-8 rounded-3xl border border-[#E6C76B]/30 bg-[#1A2033] p-7 md:p-9">
-            <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
-              <div>
-                <div className="mb-3 inline-flex items-center gap-2 text-[#E6C76B]">
-                  <Sparkles size={18} />
-                  <span className="text-xs font-bold uppercase tracking-widest">
-                    Personal Consultation
-                  </span>
-                </div>
-                <h3 className="font-display text-3xl font-bold">
-                  Get Personal Numerology Guidance
-                </h3>
-                <p className="mt-3 max-w-2xl leading-7 text-slate-300">
-                  Connect with our numerologist for personal readings,
-                  marriage compatibility, career and business guidance.
-                </p>
-              </div>
-
-              <Link
-                to="/enquiry"
-                className="shrink-0 rounded-xl bg-[#E6C76B] px-6 py-3 font-bold text-[#111827] hover:bg-[#C59B27]"
-              >
-                Book Consultation
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => {
-              const Icon = service.icon;
-              return (
-                <div
-                  key={service.title}
-                  className="flex flex-col rounded-2xl border border-white/10 bg-[#151D31] p-6 transition hover:border-[#E6C76B]/60"
-                >
-                  <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-[#6D4B7D]/40 text-[#E6C76B]">
-                    <Icon size={24} />
-                  </div>
-                  <h3 className="text-lg font-bold">{service.title}</h3>
-                  <p className="mt-3 flex-1 text-sm leading-7 text-slate-400">
-                    {service.description}
-                  </p>
-                  <p className="mt-4 font-semibold text-[#E6C76B]">
-                    {service.price}
-                  </p>
-                  <div className="mt-5 flex gap-3">
-                    <Link
-                      to="/enquiry"
-                      className="rounded-lg bg-[#C59B27] px-4 py-2.5 text-sm font-bold text-[#111827] hover:bg-[#E6C76B]"
-                    >
-                      Enquire Now
-                    </Link>
-                    <a
-                      href={whatsappLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="rounded-lg border border-[#E6C76B]/50 px-4 py-2.5 text-sm font-semibold text-[#E6C76B] hover:bg-[#E6C76B]/10"
-                    >
-                      WhatsApp
-                    </a>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ONLINE CONSULTATION */}
+      {/* ONLINE CONSULTATION (Single Clean Section) */}
       <section className="mx-auto max-w-7xl px-5 py-16 md:px-8">
         <div className="overflow-hidden rounded-3xl border border-[#E6C76B]/30 bg-gradient-to-br from-[#272044] to-[#101A30] p-8 md:p-12">
           <div className="grid items-center gap-10 md:grid-cols-2">
@@ -528,15 +555,15 @@ export function HomePage() {
                 Book Your Online Consultation
               </h2>
               <p className="mt-5 leading-8 text-slate-300">
-                Cannot visit in person? Connect with our numerologist
-                through an online consultation. Choose your preferred
-                consultation method when submitting your enquiry.
+                Cannot visit in person? Connect with our numerologist through an
+                online consultation. Choose your preferred consultation method
+                when submitting your enquiry.
               </p>
 
               <div className="mt-7 space-y-4 text-sm text-slate-200">
                 <div className="flex items-center gap-3">
                   <Video className="text-[#E6C76B]" />
-                  Zoom video consultation
+                  Zoom or Google Meet video consultation
                 </div>
                 <div className="flex items-center gap-3">
                   <MessageCircle className="text-[#E6C76B]" />
@@ -568,8 +595,8 @@ export function HomePage() {
                 One-to-One Guidance
               </h3>
               <p className="mt-3 leading-7 text-slate-400">
-                A convenient way to discuss your numerology questions
-                privately from your home.
+                A convenient way to discuss your numerology questions privately
+                from your home.
               </p>
               <div className="mt-6 flex items-center justify-center gap-2 text-sm text-[#E6C76B]">
                 <Clock size={17} /> By appointment
@@ -593,9 +620,18 @@ export function HomePage() {
 
           <div className="grid gap-5 md:grid-cols-3">
             {[
-              ['Personalised Guidance', 'Numerology consultation based on your name and date of birth.'],
-              ['Online & Offline Support', 'Connect through phone, WhatsApp, Zoom or in-person appointments.'],
-              ['Honest Consultation', 'Traditional numerology as reflective guidance, without promises or guarantees.'],
+              [
+                'Personalised Guidance',
+                'Numerology consultation based on your name and date of birth.',
+              ],
+              [
+                'Online & Offline Support',
+                'Connect through phone, WhatsApp, Zoom or in-person appointments.',
+              ],
+              [
+                'Honest Consultation',
+                'Traditional numerology as reflective guidance, without promises or guarantees.',
+              ],
             ].map(([title, description]) => (
               <div
                 key={title}
@@ -626,8 +662,8 @@ export function HomePage() {
               Learn the Meaning Behind Numbers
             </h2>
             <p className="mt-3 max-w-2xl leading-7 text-slate-400">
-              Explore numerology articles, life path meanings, birth
-              numbers, name numbers and traditional numerology concepts.
+              Explore numerology articles, life path meanings, birth numbers,
+              name numbers and traditional numerology concepts.
             </p>
           </div>
           <Link
@@ -639,6 +675,140 @@ export function HomePage() {
         </div>
       </section>
 
+      {/* GALLERY & INTERACTIVE LIFE PATH EXPLORER */}
+      <HomeExtraSections />
+
+      {/* VISITOR NOTES & QUICK QUESTIONS (with Admin Reply support) */}
+      <section className="mx-auto max-w-7xl px-5 pb-16 md:px-8">
+        <div className="rounded-3xl border border-[#C59B27]/40 bg-[#101827] p-6 text-white sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <MessageSquarePlus className="h-5 w-5 text-[#FFD700]" />
+              <h2 className="font-display text-2xl font-bold text-white">
+                Visitor Notes &amp; Quick Questions
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsAdminReplyMode((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#C59B27]/60 bg-[#172238] px-3.5 py-1.5 text-xs font-bold text-[#E6C76B] transition hover:border-[#FFD700] hover:text-[#FFD700]"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>{isAdminReplyMode ? 'Close Admin Mode' : 'Admin Reply'}</span>
+            </button>
+          </div>
+
+          <p className="mt-1.5 text-sm text-slate-400">
+            Have a question about numerology tools, compatibility packages, or the Women&apos;s 50% offer? Leave a note below.
+          </p>
+
+          <form onSubmit={handleCommentSubmit} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <input
+                type="text"
+                value={commentAuthor}
+                onChange={(e) => setCommentAuthor(e.target.value)}
+                placeholder="Your name (optional)"
+                className="rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2.5 text-sm text-white focus:border-[#FFD700] focus:outline-none"
+              />
+              <select
+                value={commentTopic}
+                onChange={(e) => setCommentTopic(e.target.value)}
+                className="rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2.5 text-sm text-white focus:border-[#FFD700] focus:outline-none"
+              >
+                <option value="General Question">General Question</option>
+                <option value="Women's 50% Offer">Women&apos;s 50% Offer</option>
+                <option value="Ashtakoota & Numerology">Ashtakoota &amp; Numerology</option>
+                <option value="Financial & Loan Analysis">Financial &amp; Loan Analysis</option>
+              </select>
+            </div>
+
+            <textarea
+              rows={3}
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Write your comment or question..."
+              className="w-full rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2.5 text-sm text-white focus:border-[#FFD700] focus:outline-none"
+            />
+
+            {commentNotice && (
+              <p className="text-xs font-semibold text-emerald-400">{commentNotice}</p>
+            )}
+
+            <button
+              type="submit"
+              className="rounded-xl bg-[#FFD700] px-5 py-2.5 text-xs font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
+            >
+              Post Note
+            </button>
+          </form>
+
+          <div className="mt-6 space-y-3 border-t border-slate-800 pt-5">
+            {comments.map((entry) => {
+              const draftValue =
+                adminReplyDrafts[entry.id] !== undefined
+                  ? adminReplyDrafts[entry.id]
+                  : entry.adminReply ?? '';
+
+              return (
+                <div
+                  key={entry.id}
+                  className="rounded-2xl border border-slate-800 bg-[#172238] p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#FFD700]">{entry.author}</span>
+                    <span className="rounded-full bg-[#080E1B] px-2.5 py-0.5 text-[11px] text-amber-200">
+                      {entry.topic}
+                    </span>
+                    <span className="text-slate-400">{entry.createdAt}</span>
+                  </div>
+
+                  <p className="mt-2 text-sm leading-relaxed text-slate-200">
+                    {entry.comment}
+                  </p>
+
+                  {entry.adminReply && (
+                    <div className="mt-3 rounded-xl border border-[#C59B27]/50 bg-[#080E1B] p-3">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#E6C76B]">
+                        Admin Answer {entry.repliedAt ? `• ${entry.repliedAt}` : ''}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-amber-100 sm:text-sm">
+                        {entry.adminReply}
+                      </p>
+                    </div>
+                  )}
+
+                  {isAdminReplyMode && (
+                    <div className="mt-3 flex flex-col gap-2 border-t border-slate-700/80 pt-3 sm:flex-row">
+                      <input
+                        type="text"
+                        value={draftValue}
+                        onChange={(e) =>
+                          setAdminReplyDrafts((prev) => ({
+                            ...prev,
+                            [entry.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Type admin answer to this query..."
+                        className="flex-1 rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2 text-xs text-white focus:border-[#FFD700] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleSaveAdminReply(entry.id)}
+                        className="rounded-xl bg-[#C59B27] px-4 py-2 text-xs font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
+                      >
+                        Save Answer
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
       {/* FINAL CTA */}
       <section className="px-5 pb-16">
         <div className="mx-auto max-w-5xl rounded-3xl bg-gradient-to-r from-[#B88B24] to-[#E6C76B] px-7 py-12 text-center text-[#111827] md:px-12">
@@ -647,8 +817,8 @@ export function HomePage() {
             Ready to Explore Your Numbers?
           </h2>
           <p className="mx-auto mt-4 max-w-2xl leading-7 text-[#302719]">
-            Start with our free numerology tools or book a personal
-            consultation to explore your numerology profile.
+            Start with our free numerology tools or book a personal consultation
+            to explore your numerology profile.
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-4">
             <Link
@@ -666,76 +836,8 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* CONTACT SECTION */}
-      <section className="border-t border-white/10 bg-[#080D18] py-12">
-        <div className="mx-auto grid max-w-7xl gap-8 px-5 md:grid-cols-3 md:px-8">
-          <div>
-            <h3 className="font-display text-xl font-bold">
-              Nagaika, Nakuli Numerology
-            </h3>
-            <p className="mt-3 text-sm leading-7 text-slate-400">
-              Numerology consultancy, personal number analysis and
-              traditional numerology guidance.
-            </p>
-          </div>
-
-          <div>
-            <h3 className="font-bold text-[#E6C76B]">Quick Links</h3>
-            <div className="mt-4 flex flex-col gap-3 text-sm text-slate-400">
-              <Link to="/about" className="hover:text-[#E6C76B]">About Us</Link>
-              <Link to="/services" className="hover:text-[#E6C76B]">Services</Link>
-              <Link to="/calculators" className="hover:text-[#E6C76B]">Calculators</Link>
-              <Link to="/contact" className="hover:text-[#E6C76B]">Contact Us</Link>
-            </div>
-          </div>
-
-          <div>
-            <h3 className="font-bold text-[#E6C76B]">Connect With Us</h3>
-            <div className="mt-4 flex gap-4">
-              <a href={whatsappLink} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="rounded-xl bg-green-600 p-3 text-white hover:bg-green-700">
-                <MessageCircle size={20} />
-              </a>
-              <a href="#" aria-label="Instagram" className="rounded-xl bg-[#1A2438] p-3 text-slate-300 hover:text-[#E6C76B]">
-                <Instagram size={20} />
-              </a>
-              <a href="#" aria-label="YouTube" className="rounded-xl bg-[#1A2438] p-3 text-slate-300 hover:text-[#E6C76B]">
-                <Youtube size={20} />
-              </a>
-              <a href="#" aria-label="LinkedIn" className="rounded-xl bg-[#1A2438] p-3 text-slate-300 hover:text-[#E6C76B]">
-                <Linkedin size={20} />
-              </a>
-            </div>
-            <a href="tel:+919845610894" className="mt-5 flex items-center gap-2 text-sm text-slate-300 hover:text-[#E6C76B]">
-              <Phone size={16} /> +91 98450 27108
-            </a>
-          </div>
-        </div>
-
-        <div className="mx-auto mt-10 max-w-7xl border-t border-white/10 px-5 pt-6 text-center text-xs leading-6 text-slate-500 md:px-8">
-          © {new Date().getFullYear()} Nagaika, Nakuli Numerology. All rights reserved.
-          <p className="mt-2">
-            Numerology content is based on traditional belief systems and
-            is intended for reflection, not as a scientific prediction
-            or guarantee of outcomes.
-          </p>
-        </div>
-      </section>
-      {/* ADDITIONAL HOME PAGE SECTIONS */}
-      <HomeExtraSections />
-      {/* FLOATING WHATSAPP BUTTON */}
-      <a
-        href={whatsappLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full bg-green-600 px-5 py-4 font-bold text-white shadow-2xl transition hover:scale-105 hover:bg-green-700"
-      >
-        <MessageCircle size={21} />
-        <span className="hidden sm:inline">WhatsApp Us</span>
-      </a>
     </div>
   );
 }
 
 export default HomePage;
-

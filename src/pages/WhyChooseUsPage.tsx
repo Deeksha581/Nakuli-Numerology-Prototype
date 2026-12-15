@@ -27,7 +27,7 @@ const STRENGTHS = [
   {
     icon: CreditCard,
     title: 'Transparent Domestic & Global Payments',
-    desc: 'Indian clients pay seamlessly via Razorpay or Cashfree (INR); international clients use PayPal (USD).',
+    desc: 'Online payments use Razorpay with server-side verification. Contact us for international payment arrangements.',
   },
   {
     icon: Lock,
@@ -37,7 +37,7 @@ const STRENGTHS = [
   {
     icon: MessageSquare,
     title: 'Multi-Channel Accessibility',
-    desc: 'Instant BOOT Chat triage, OTP-verified contact forms, WhatsApp desk, and Indiranagar in-person studio.',
+    desc: 'BOOT Chat support, contact forms, WhatsApp desk, and our Fraser Town in-person studio.',
   },
 ];
 
@@ -49,7 +49,7 @@ export function WhyChooseUsPage() {
           Our Strengths &amp; Client Benefits
         </span>
         <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-          Why Choose Nagaika, Nakuli Numerology
+          Why Choose Nagaika, Nakuli, Nakshatra Numerology
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
           Clients choose us for analytical depth, transparent pricing, and clear communication

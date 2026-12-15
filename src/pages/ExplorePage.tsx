@@ -1,6 +1,7 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { api } from '../api/client';
 import {
   Sun,
   Sparkles,
@@ -194,6 +195,7 @@ export default function ExplorePage() {
   const [method, setMethod] = useState<Method>("chaldean");
   const [reading, setReading] = useState<Reading | null>(null);
   const [error, setError] = useState("");
+  const [liked, setLiked] = useState(false);
 
   const today = new Date();
   const todayGuidance = reading
@@ -246,6 +248,7 @@ export default function ExplorePage() {
 
   const handleShare = () => {
     if (!reading || !todayGuidance) return;
+    void api.logSiteEvent('share', '/explore').catch(() => {});
 
     const message = [
       "My Today's Numerology Reading",
@@ -518,6 +521,21 @@ export default function ExplorePage() {
             {/* Share and reset */}
             <div className="flex flex-col justify-center gap-3 sm:flex-row">
               <button
+                type="button"
+                onClick={() => {
+                  if (liked) return;
+                  const likeKey = `liked:${reading.date}:${reading.nameNumber}`;
+                  if (!localStorage.getItem(likeKey)) {
+                    localStorage.setItem(likeKey, '1');
+                    void api.logSiteEvent('like', '/explore').catch(() => {});
+                  }
+                  setLiked(true);
+                }}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9A44C]/50 bg-[#172238] px-7 py-3 font-semibold text-[#E8C66A]"
+              >
+                <Heart size={17} /> {liked ? 'Liked' : 'Like this reading'}
+              </button>
+              <button
                 onClick={handleShare}
                 className="rounded-xl bg-[#C9A44C] px-7 py-3 font-bold text-[#101827] transition hover:brightness-110"
               >
@@ -608,6 +626,111 @@ export default function ExplorePage() {
             <ChevronRight size={17} />
           </Link>
         </section>
+
+{/* Bottom Link Directory - Drik Panchang Style */}
+<section className="mt-16 border-t border-[#C9A44C]/30 bg-[#101827] px-5 py-12 sm:px-8">
+  <div className="mx-auto max-w-7xl">
+
+    <div className="mb-10">
+      <h2 className="text-center text-2xl font-bold text-[#E8C66A] sm:text-3xl">
+        Explore Nagaika Numerology
+      </h2>
+      <p className="mt-3 text-center text-sm text-[#C4CAD4]">
+        Discover our numerology tools, astrology services and learning resources.
+      </p>
+    </div>
+
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+
+      {/* Numerology */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          ✨ Numerology
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/today" className="hover:text-[#E8C66A]">Daily Numerology</Link></li>
+          <li><Link to="/explore" className="hover:text-[#E8C66A]">Name Numerology</Link></li>
+          <li><Link to="/horoscope" className="hover:text-[#E8C66A]">Numerology Horoscope</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Numerology Consultation</Link></li>
+        </ul>
+      </div>
+
+      {/* Calculators */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🔢 Calculators
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Life Path Calculator</Link></li>
+          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Birth Number Calculator</Link></li>
+          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Name Number Calculator</Link></li>
+          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Lo Shu Grid Calculator</Link></li>
+        </ul>
+      </div>
+
+      {/* Astrology */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🌙 Astrology
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/free-kundali" className="hover:text-[#E8C66A]">Free Kundali</Link></li>
+          <li><Link to="/horoscope" className="hover:text-[#E8C66A]">Free Horoscope</Link></li>
+          <li><Link to="/marriage-compatibility" className="hover:text-[#E8C66A]">Marriage Compatibility</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Astrology Services</Link></li>
+        </ul>
+      </div>
+
+      {/* Learning */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          📚 Learning
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/explore" className="hover:text-[#E8C66A]">Numerology Basics</Link></li>
+          <li><Link to="/blog" className="hover:text-[#E8C66A]">Numerology Articles</Link></li>
+          <li><Link to="/student-login" className="hover:text-[#E8C66A]">Student Portal</Link></li>
+          <li><Link to="/media" className="hover:text-[#E8C66A]">Videos & Media</Link></li>
+        </ul>
+      </div>
+
+      {/* Company */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          🏢 Company
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/about" className="hover:text-[#E8C66A]">About Us</Link></li>
+          <li><Link to="/why-choose-us" className="hover:text-[#E8C66A]">Why Choose Us</Link></li>
+          <li><Link to="/services" className="hover:text-[#E8C66A]">Our Services</Link></li>
+          <li><Link to="/contact" className="hover:text-[#E8C66A]">Contact Us</Link></li>
+        </ul>
+      </div>
+
+      {/* Reports */}
+      <div>
+        <h3 className="mb-4 border-b border-[#C9A44C]/50 pb-2 font-bold text-[#E8C66A]">
+          📄 Reports & Booking
+        </h3>
+        <ul className="space-y-3 text-sm text-[#C4CAD4]">
+          <li><Link to="/free-kundali" className="hover:text-[#E8C66A]">Kundali Report</Link></li>
+          <li><Link to="/marriage-compatibility" className="hover:text-[#E8C66A]">Marriage Report</Link></li>
+          <li><Link to="/enquiry" className="hover:text-[#E8C66A]">Book a Consultation</Link></li>
+          <li><Link to="/contact" className="hover:text-[#E8C66A]">Get in Touch</Link></li>
+        </ul>
+      </div>
+
+    </div>
+
+    <div className="mt-12 border-t border-white/10 pt-6 text-center">
+      <p className="text-xs text-[#9DA7B7]">
+        © {new Date().getFullYear()} Nagaika, Nakuli Numerology. All Rights Reserved.
+      </p>
+    </div>
+
+  </div>
+</section>
+
       </div>
 
       {/* Bottom navigation */}

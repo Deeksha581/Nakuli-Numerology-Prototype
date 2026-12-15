@@ -41,7 +41,7 @@ export function BootChatWidget() {
     {
       id: 'init-1',
       sender: 'bot',
-      text: 'Welcome to BOOT Chat — Nagaika, Nakuli Numerology Assistant. Let us diagnose your concern.',
+      text: 'Welcome to BOOT Chat — Nagaika, Nakuli, Nakshatra Numerology Assistant. Let us diagnose your concern.',
     },
     {
       id: 'init-2',
@@ -53,6 +53,7 @@ export function BootChatWidget() {
   const [challenge, setChallenge] = useState('');
   const [solution, setSolution] = useState('');
   const [serviceArea, setServiceArea] = useState('');
+  const [gender, setGender] = useState('');
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [customInput, setCustomInput] = useState('');
 
@@ -74,6 +75,7 @@ export function BootChatWidget() {
     setChallenge('');
     setSolution('');
     setServiceArea('');
+    setGender('');
     setMessages([
       {
         id: `reset-1-${Date.now()}`,
@@ -151,6 +153,7 @@ export function BootChatWidget() {
 
     try {
       await api.logChatSession({
+        gender,
         challenge,
         solution,
         serviceArea,
@@ -179,9 +182,16 @@ export function BootChatWidget() {
         {
           id: `bf-${Date.now()}`,
           sender: 'bot',
-          text: 'Thank you. You can book a dedicated slot or submit this directly on our Contact Us page for instant Email & SMS consultant follow-up.',
+          text: 'Thank you. Your question has been sent to our team. You can also book a dedicated consultation slot.',
         }
       );
+      void api.logChatSession({ gender, challenge, solution, serviceArea, question: trimmed }).catch(() => {
+        appendMessages({
+          id: `be-${Date.now()}`,
+          sender: 'bot',
+          text: 'We could not send that question just now. Please use the Contact Us form so our team can follow up.',
+        });
+      });
     }
   };
 
@@ -251,6 +261,21 @@ export function BootChatWidget() {
 
           {/* Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF8F5] p-4">
+            <label className="block rounded-xl border border-slate-200 bg-white p-3 text-[11px] font-semibold text-slate-600">
+              Gender (optional, self-reported)
+              <select
+                value={gender}
+                onChange={(event) => setGender(event.target.value)}
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800"
+              >
+                <option value="">Prefer not to say</option>
+                <option value="Woman">Woman</option>
+                <option value="Man">Man</option>
+                <option value="Another identity">Another identity</option>
+              </select>
+              <span className="mt-1 block font-normal">We cannot verify gender from an account, and this answer never limits who may ask a question.</span>
+            </label>
+
             {messages.map((msg) => (
               <div
                 key={msg.id}

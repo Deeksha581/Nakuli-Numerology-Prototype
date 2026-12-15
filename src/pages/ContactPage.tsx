@@ -112,14 +112,14 @@ export function ContactPage() {
     <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
       <div className="max-w-3xl">
         <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
-          Reach Nagaika, Nakuli Numerology
+          Reach Nagaika, Nakuli, Nakshatra Numerology
         </span>
         <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
           Contact Us &amp; Bengaluru Studio
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
           Submit your enquiry with phone OTP verification, connect instantly via WhatsApp,
-          or visit our Indiranagar consultancy office.
+          or visit our Fraser Town consultancy office.
         </p>
       </div>
 
@@ -318,8 +318,7 @@ export function ContactPage() {
                 <div>
                   <div className="font-semibold text-white">Bengaluru Office</div>
                   <div>
-                    Level 3, Vishwakarma Prestige, 100 Feet Road, Indiranagar, Bengaluru, Karnataka
-                    560038
+                    P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005
                   </div>
                 </div>
               </div>
@@ -355,7 +354,7 @@ export function ContactPage() {
                 <span>WhatsApp Consultation</span>
               </a>
               <a
-                href="https://maps.google.com/?q=100+Feet+Road,+Indiranagar,+Bengaluru,+Karnataka+560038"
+                href="https://maps.google.com/?q=P2,+4th+Floor,+No.+95,+Gold+Signature,+Mosque+Road,+Fraser+Town,+Bengaluru+560005"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C59B27] px-4 py-2.5 text-xs font-bold text-[#E6C76B] hover:bg-[#C59B27]/15"
@@ -371,14 +370,14 @@ export function ContactPage() {
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
                 <MapPin className="h-4 w-4 text-[#8F6B12]" />
-                Indiranagar, Bengaluru • Pin Marker
+                Fraser Town, Bengaluru • Pin Marker
               </span>
               <span className="text-[11px] text-slate-500">12.9716° N, 77.6412° E</span>
             </div>
             <div className="relative h-64 w-full bg-slate-100">
               <iframe
                 title="Nagaika Nakuli Numerology Office Location Map"
-                src="https://maps.google.com/maps?q=100%20Feet%20Road,%20Indiranagar,%20Bengaluru&t=&z=14&ie=UTF8&iwloc=&output=embed"
+                src="https://maps.google.com/maps?q=P2%2C%204th%20Floor%2C%20No.%2095%2C%20Gold%20Signature%2C%20Mosque%20Road%2C%20Fraser%20Town%2C%20Bengaluru%20560005&t=&z=14&ie=UTF8&iwloc=&output=embed"
                 loading="lazy"
                 className="h-full w-full border-0 grayscale-[20%] contrast-[1.05]"
               />

@@ -10,7 +10,7 @@ export function AboutPage() {
           About Our Consultancy
         </span>
         <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-          Nagaika, Nakuli Numerology
+          Nagaika, Nakuli, Nakshatra Numerology
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
           Founded in Bengaluru with a mission to make classical numerological wisdom practical,
@@ -101,7 +101,7 @@ export function AboutPage() {
             <div className="text-xs font-semibold text-slate-500">Primary Brand &amp; Domain</div>
             <div className="mt-1 font-bold text-slate-950">numerologybangalore.in</div>
             <p className="mt-1.5 text-xs text-slate-600">
-              Primary Indian (.in) corporate identity for Nagaika, Nakuli Numerology.
+              Primary Indian (.in) corporate identity for Nagaika, Nakuli, Nakshatra Numerology.
             </p>
           </div>
           <div className="rounded-2xl bg-[#FAF8F5] p-5">
