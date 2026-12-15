@@ -22,7 +22,11 @@ import {
 import { analyzeNumerologyProfile } from './lib/numerology.js';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY || 'nakuli5-admin-2026';
-const CLIENT_URL = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
+const CLIENT_URL = (
+  process.env.CLIENT_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  'http://localhost:5173'
+).replace(/\/$/, '');
 const MEMBERSHIP_PRICE_INR = 20;
 
 function hasValidAdminKey(providedKey) {
@@ -36,6 +40,22 @@ function hashStudentPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
   return `scrypt$${salt}$${hash}`;
+}
+
+function verifyStudentPassword(password, storedHash) {
+  try {
+    const [algorithm, salt, originalHash] = String(storedHash || '').split('$');
+    if (algorithm !== 'scrypt' || !salt || !originalHash) return false;
+
+    const suppliedHash = crypto.scryptSync(password, salt, 64);
+    const expectedHash = Buffer.from(originalHash, 'hex');
+    return (
+      suppliedHash.length === expectedHash.length &&
+      crypto.timingSafeEqual(suppliedHash, expectedHash)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function createStudentToken(studentId) {
@@ -693,6 +713,48 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
   // Remaining existing routes (gallery, reviews, numerology, otp, enquiries, payments, chat, students)
   const validGalleryCategories = ['Events', 'Consultations', 'Testimonials'];
 
+  app.post('/api/students/login', (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Enter your email and password.' });
+    }
+
+    const student = getDb()
+      .prepare(
+        `SELECT id, full_name, email, phone, course_interest, role,
+                password_hash, email_verified
+         FROM portal_users
+         WHERE email = ? AND role = 'STUDENT'`
+      )
+      .get(email);
+
+    if (!student || !verifyStudentPassword(password, student.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    if (!student.email_verified) {
+      return res.status(403).json({ error: 'Please verify your email before logging in.' });
+    }
+
+    try {
+      const token = createStudentToken(Number(student.id));
+      return res.json({
+        token,
+        student: {
+          id: Number(student.id),
+          full_name: student.full_name,
+          email: student.email,
+          phone: student.phone,
+          course_interest: student.course_interest,
+          role: student.role,
+        },
+      });
+    } catch (error) {
+      console.error('Student login session error:', error);
+      return res.status(503).json({ error: 'Student login is temporarily unavailable.' });
+    }
+  });
+
   app.get('/api/admin/gallery', requireAdmin, (_req, res) => {
     const gallery = getDb()
       .prepare(
@@ -1258,7 +1320,11 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
          VALUES (?, ?, ?, ?)`
       ).run(studentId, tokenHash, expiresAt, now);
 
-      const apiBase = (process.env.PUBLIC_API_URL || 'http://localhost:3001').replace(/\/$/, '');
+      const apiBase = (
+        process.env.PUBLIC_API_URL ||
+        process.env.RENDER_EXTERNAL_URL ||
+        CLIENT_URL
+      ).replace(/\/$/, '');
       const verificationLink = `${apiBase}/api/students/verify?token=${encodeURIComponent(rawToken)}`;
 
       try {

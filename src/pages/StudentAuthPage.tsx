@@ -81,8 +81,8 @@ export function StudentAuthPage() {
     try {
       const endpoint =
         mode === 'register'
-          ? 'http://localhost:3001/api/students/register'
-          : 'http://localhost:3001/api/students/login';
+          ? '/api/students/register'
+          : '/api/students/login';
 
       const requestBody =
         mode === 'register'
