@@ -36,27 +36,8 @@ interface VisitorQueryComment {
 
 const COMMENTS_STORAGE_KEY = 'nakuli_visitor_queries_v1';
 
-const DEFAULT_QUERIES: VisitorQueryComment[] = [
-  {
-    id: 'q-home-1',
-    author: 'Ananya R.',
-    topic: "Women's 50% Offer",
-    comment:
-      'How does admin verification work for the Women 50% offer on compatibility packages?',
-    createdAt: 'Recently',
-    adminReply:
-      "Select Female and check the Women's 50% Offer option during verification. Admin confirms eligibility before final payment.",
-    repliedAt: 'Admin',
-  },
-  {
-    id: 'q-home-2',
-    author: 'Karthik M.',
-    topic: 'General Question',
-    comment:
-      'Can I check my Life Path number here first and then book a personal consultation?',
-    createdAt: 'Recently',
-  },
-];
+const DEFAULT_QUERIES: VisitorQueryComment[] = [];
+const SAMPLE_QUERY_IDS = new Set(['q-home-1', 'q-home-2']);
 
 const tools = [
   {
@@ -141,10 +122,8 @@ function calculateLifePath(date: string): number | null {
 }
 
 function getApiBaseUrl(): string {
-  const clientWithBase = api as unknown as { baseUrl?: string; apiUrl?: string };
-  if (clientWithBase.baseUrl) return clientWithBase.baseUrl.replace(/\/+$/, '');
-  if (clientWithBase.apiUrl) return clientWithBase.apiUrl.replace(/\/+$/, '');
-  return 'http://localhost:3001';
+  // Keep public visitor questions on the same origin in local and hosted environments.
+  return '';
 }
 
 export function HomePage() {
@@ -156,7 +135,7 @@ export function HomePage() {
       const raw = localStorage.getItem(COMMENTS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as VisitorQueryComment[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed.filter((item) => !SAMPLE_QUERY_IDS.has(item.id));
       }
     } catch {
       // Ignore storage read errors
@@ -436,6 +415,9 @@ export function HomePage() {
                 </Link>
               </div>
             )}
+            <Link to="/free-numerology-report" className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E6C76B]/60 px-5 py-3 text-sm font-semibold text-[#F3E5AB] transition hover:bg-[#E6C76B]/10">
+              Create a Free Birth Date Report <ArrowRight size={16} />
+            </Link>
           </div>
         </div>
       </section>
@@ -666,12 +648,10 @@ export function HomePage() {
               name numbers and traditional numerology concepts.
             </p>
           </div>
-          <Link
-            to="/blog"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#E6C76B] px-6 py-3 font-semibold text-[#E6C76B] hover:bg-[#E6C76B]/10"
-          >
-            Read Articles <ArrowRight size={18} />
-          </Link>
+          <div className="flex shrink-0 flex-wrap gap-3">
+            <Link to="/blog" className="inline-flex items-center gap-2 rounded-xl border border-[#E6C76B] px-5 py-3 font-semibold text-[#E6C76B] hover:bg-[#E6C76B]/10">Life Path Articles <ArrowRight size={18} /></Link>
+            <Link to="/numerology-guides" className="inline-flex items-center gap-2 rounded-xl bg-[#E6C76B] px-5 py-3 font-semibold text-slate-950 hover:bg-[#C59B27]">Learning Guides <ArrowRight size={18} /></Link>
+          </div>
         </div>
       </section>
 

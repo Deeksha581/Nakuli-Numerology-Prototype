@@ -415,6 +415,7 @@ export function MediaPage() {
         </div>
 
         <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {filteredVideos.length === 0 && <p className="col-span-full rounded-2xl border border-dashed border-slate-600 p-6 text-sm text-slate-400">No videos have been published yet. Original videos added from the Admin Console will appear here.</p>}
           {filteredVideos.map((vid) => {
             const lockedYouTube = vid.sourceType === 'youtube' && !hasMemberPass;
             return (

@@ -1,5 +1,6 @@
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   Mail,
@@ -16,7 +17,29 @@ import {
 
 type AuthMode = 'login' | 'register';
 
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, handler: (response: unknown) => void) => void;
+    };
+  }
+}
+
+function loadRazorpay(): Promise<boolean> {
+  if (window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 export function StudentAuthPage() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<AuthMode>('register');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -30,6 +53,27 @@ export function StudentAuthPage() {
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [coursePrices, setCoursePrices] = useState<Record<string, { priceInr: number; priceIsDraft: boolean }>>({
+    'Numerology Basics': { priceInr: 999, priceIsDraft: true },
+    'Advanced Numerology': { priceInr: 2999, priceIsDraft: true },
+    'Chaldean Numerology': { priceInr: 2499, priceIsDraft: true },
+    'Vedic Numerology': { priceInr: 2499, priceIsDraft: true },
+    'Lo Shu Grid': { priceInr: 1499, priceIsDraft: true },
+  });
+
+  useEffect(() => {
+    fetch('/api/students/courses')
+      .then((response) => {
+        if (!response.ok) throw new Error('Course list is temporarily unavailable.');
+        return response.json();
+      })
+      .then((data) => {
+        const prices = Object.fromEntries((data.courses || []).map((item: { title: string; priceInr: number; priceIsDraft: boolean }) => [item.title, { priceInr: item.priceInr, priceIsDraft: item.priceIsDraft }]));
+        if (Object.keys(prices).length) setCoursePrices(prices);
+      })
+      .catch(() => { /* Keep the local catalog so course selection still works while the API reconnects. */ });
+  }, []);
 
   const inputClass =
     'w-full rounded-xl border border-[#806522]/50 bg-[#080D18] py-3 pl-11 pr-4 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-[#E6C76B] focus:ring-1 focus:ring-[#E6C76B]/30';
@@ -45,7 +89,6 @@ export function StudentAuthPage() {
     event.preventDefault();
     setError('');
     setMessage('');
-
     if (!email.trim() || !password) {
       setError('Please enter your email and password.');
       return;
@@ -78,26 +121,61 @@ export function StudentAuthPage() {
       }
     }
 
+    setIsSubmitting(true);
     try {
-      const endpoint =
-        mode === 'register'
-          ? '/api/students/register'
-          : '/api/students/login';
+      if (mode === 'register') {
+        const orderResponse = await fetch('/api/students/course-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName: fullName.trim(), email: email.trim().toLowerCase(), phone, course }),
+        });
+        const order = await orderResponse.json();
+        if (!orderResponse.ok) throw new Error(order.error || 'Could not start course payment.');
+        if (!(await loadRazorpay()) || !window.Razorpay) throw new Error('Razorpay checkout could not be loaded. Please try again.');
 
-      const requestBody =
-        mode === 'register'
-          ? {
-              fullName: fullName.trim(),
-              email: email.trim().toLowerCase(),
-              phone,
-              course,
-              password,
-              confirmPassword,
-            }
-          : {
-              email: email.trim().toLowerCase(),
-              password,
-            };
+        await new Promise<void>((resolve, reject) => {
+          const checkout = new window.Razorpay!({
+            key: order.razorpayKeyId,
+            amount: order.amount * 100,
+            currency: order.currency,
+            name: 'Nagaika, Nakuli Numerology',
+            description: `${order.course} course${order.priceIsDraft ? ' · draft demo price' : ''}`,
+            order_id: order.orderId,
+            prefill: { name: fullName.trim(), email: email.trim().toLowerCase(), contact: phone },
+            theme: { color: '#C59B27' },
+            handler: async (payment: { razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string }) => {
+              try {
+                const verificationResponse = await fetch('/api/students/course-payment/verify', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    fullName: fullName.trim(), email: email.trim().toLowerCase(), phone, course,
+                    password, confirmPassword,
+                    orderId: payment.razorpay_order_id || order.orderId,
+                    paymentId: payment.razorpay_payment_id,
+                    signature: payment.razorpay_signature,
+                  }),
+                });
+                const result = await verificationResponse.json();
+                if (!verificationResponse.ok) throw new Error(result.error || 'Payment verification failed.');
+                localStorage.setItem('studentToken', result.token);
+                localStorage.setItem('studentData', JSON.stringify(result.student));
+                navigate('/student-dashboard');
+                resolve();
+              } catch (verificationError) {
+                reject(verificationError);
+              }
+            },
+            modal: { ondismiss: () => resolve() },
+          });
+          checkout.open();
+        });
+        return;
+      }
+      const endpoint =
+        '/api/students/login';
+
+      const requestBody = { email: email.trim().toLowerCase(), password };
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -113,25 +191,12 @@ export function StudentAuthPage() {
         throw new Error(data.error || 'Request failed. Please try again.');
       }
 
-      if (mode === 'register') {
-        setMessage(
-          data.message ||
-            'Registration successful. Please check your email.'
-        );
-
-        setPassword('');
-        setConfirmPassword('');
-        setMode('login');
-        return;
-      }
-
       localStorage.setItem('studentToken', data.token);
       localStorage.setItem(
         'studentData',
         JSON.stringify(data.student)
       );
-
-      setMessage('Login successful! Your account is connected.');
+      navigate('/student-dashboard');
 
     } catch (error) {
       setError(
@@ -139,6 +204,8 @@ export function StudentAuthPage() {
           ? error.message
           : 'Unable to connect to the server.'
       );
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -302,13 +369,16 @@ export function StudentAuthPage() {
                       className={`${inputClass} appearance-none`}
                     >
                       <option value="">Select a course</option>
-                      <option value="Numerology Basics">Numerology Basics</option>
-                      <option value="Advanced Numerology">Advanced Numerology</option>
-                      <option value="Chaldean Numerology">Chaldean Numerology</option>
-                      <option value="Vedic Numerology">Vedic Numerology</option>
-                      <option value="Lo Shu Grid">Lo Shu Grid</option>
+                      {Object.entries(coursePrices).map(([title, pricing]) => (
+                        <option value={title} key={title}>{title} · ₹{pricing.priceInr}</option>
+                      ))}
                     </select>
                   </div>
+                  {course && coursePrices[course] && (
+                    <p className="mt-2 text-xs text-[#E6C76B]">
+                      Course fee: ₹{coursePrices[course].priceInr}. {coursePrices[course].priceIsDraft ? 'Draft demo price; checkout requires Razorpay test keys.' : 'Pay securely before account creation.'}
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -414,9 +484,10 @@ export function StudentAuthPage() {
 
             <button
               type="submit"
+              disabled={isSubmitting}
               className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-4 text-sm font-extrabold text-[#080D18] shadow-lg shadow-[#C59B27]/10 transition hover:-translate-y-0.5"
             >
-              {mode === 'register' ? 'Create Student Account' : 'Login to Student Portal'}
+              {isSubmitting ? 'Please wait…' : mode === 'register' ? `Pay ₹${coursePrices[course]?.priceInr ?? '—'} & Create Account` : 'Login to Student Portal'}
               <ArrowRight size={18} />
             </button>
           </form>

@@ -1,13 +1,13 @@
 export const BRAND_PROFILE = {
   name: 'Nagaika, Nakuli, Nakshatra Numerology',
   shortTitle: 'NUMEROLOGY CONSULTANCY',
-  tagline: 'Your Trusted Financial & Life Guidance Partner',
+  tagline: 'Numerology learning and consultation',
   subTagline:
     'Date of Birth Analysis | Personal numerology consultation | Career, Educational and future related guidance',
   primaryDomain: 'numerologybangalore.in',
   backupDomains: ['numerologybangalore.co.in', 'numerologybangalore.com', 'numerologybangalore.co'],
   email: 'contact@numerologybangalore.in',
-  phone: '+91 98450 27108',
+  phone: '+91 98456 10894',
   whatsappNumber: '919845610894',
   address: 'P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005',
   operatingHours: 'Mon – Sat: 9:30 AM – 7:30 PM IST | Sun: By Prior Appointment',
@@ -382,85 +382,36 @@ export const LIFE_PATHS = [
 ];
 
 export const MEDIA_ITEMS = {
-  videos: [
-    {
-      id: 'vid-1',
-      title: 'How Date of Birth Shapes Your Career & Financial Rhythm',
-      category: 'Consultations',
-      duration: '04:18',
-      sourceType: 'mp4',
-      videoUrl: '/media/numerology-overview.mp4',
-      thumbnailUrl: '/media/gallery-consultation.svg',
-      description:
-        'An introductory walkthrough on Mulank, Bhagyank, and practical corporate & career numerology alignment at Nagaika, Nakuli, Nakshatra Numerology.',
-    },
-    {
-      id: 'vid-2',
-      title: 'Life Path Numbers 1 to 9: Identifying Your Core Archetype',
-      category: 'Events',
-      duration: '12:40',
-      sourceType: 'youtube',
-      youtubeId: 'dQw4w9WgXcQ',
-      videoUrl: 'https://www.youtube.com/embed/M7lc1UVf-VE',
-      thumbnailUrl: '/media/gallery-workshop.svg',
-      description:
-        'Recorded seminar segment from our Bangalore Knowledge Series covering Life Path traits, strengths, and career transitions.',
-    },
-    {
-      id: 'vid-3',
-      title: 'B2B Brand & Business Name Alignment Case Study',
-      category: 'Testimonials',
-      duration: '06:05',
-      sourceType: 'youtube',
-      youtubeId: 'M7lc1UVf-VE',
-      videoUrl: 'https://www.youtube.com/embed/M7lc1UVf-VE',
-      thumbnailUrl: '/media/gallery-corporate.svg',
-      description:
-        'How founders in Bengaluru align brand names, launch dates, and key leadership profiles for cohesive growth.',
-    },
-  ],
+  // Only add video URLs supplied or licensed by the business. No sample embeds are shipped.
+  videos: [],
   gallery: [
     {
       id: 'gal-1',
-      title: 'Fraser Town Private Consultation Suite',
+      title: 'Illustration: Numerology consultation',
       category: 'Consultations',
-      caption: 'One-on-one Birth-Date & Horoscope analysis workspace in Bengaluru.',
+      caption: 'Concept illustration; not a photograph of a consultation room.',
       imageUrl: '/media/gallery-consultation.svg',
     },
     {
       id: 'gal-2',
-      title: 'Corporate Leadership Numerology Workshop',
+      title: 'Illustration: Corporate numerology workshop',
       category: 'Events',
-      caption: 'B2B team alignment and business naming session for technology founders.',
+      caption: 'Concept illustration; not a photograph of an event.',
       imageUrl: '/media/gallery-corporate.svg',
     },
     {
       id: 'gal-3',
-      title: 'Annual Numerology & Career Guidance Seminar',
+      title: 'Illustration: Numerology learning session',
       category: 'Events',
-      caption: 'Interactive Q&A with students and mid-career professionals.',
+      caption: 'Concept illustration; not a photograph of an event.',
       imageUrl: '/media/gallery-workshop.svg',
     },
     {
       id: 'gal-4',
-      title: 'Griha Pravesh & Auspicious Date Planning',
+      title: 'Illustration: Date planning consultation',
       category: 'Consultations',
-      caption: 'Custom family chart alignment for new home and milestone dates.',
+      caption: 'Concept illustration for date-planning services.',
       imageUrl: '/media/gallery-grihapravesh.svg',
-    },
-    {
-      id: 'gal-5',
-      title: 'Client Testimonial: Aarav & Meera S.',
-      category: 'Testimonials',
-      caption: 'Marriage compatibility & Griha Pravesh date clarity in Koramangala.',
-      imageUrl: '/media/gallery-testimonial-1.svg',
-    },
-    {
-      id: 'gal-6',
-      title: 'Client Testimonial: Horizon FinTech Pvt Ltd',
-      category: 'Testimonials',
-      caption: 'Corporate naming and executive timing advisory for B2B expansion.',
-      imageUrl: '/media/gallery-testimonial-2.svg',
     },
   ],
 };

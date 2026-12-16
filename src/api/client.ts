@@ -281,6 +281,12 @@ export const api = {
         uniqueVisitors: number;
         contentShares: number;
         contentLikes: number;
+        totalStudents: number;
+      };
+      analytics: {
+        mode: 'live' | 'local';
+        dailyTraffic: Array<{ day: string; pageViews: number; visitors: number }>;
+        topPages: Array<{ path: string; views: number }>;
       };
       enquiries: Array<Record<string, unknown>>;
       bookings: Array<Record<string, unknown>>;
@@ -290,6 +296,81 @@ export const api = {
       settings: Record<string, string>;
     }>('/api/admin/dashboard', {
       headers: { 'x-admin-key': adminKey },
+    }),
+
+  getAdminStudents: (adminKey: string) =>
+    request<{
+      students: Array<{
+        id: number;
+        fullName: string;
+        email: string;
+        phone: string | null;
+        courseInterest: string | null;
+        createdAt: string;
+        enrollments: Array<{
+          courseName: string;
+          enrolledAt: string;
+          amountInr: number;
+          totalModules: number;
+          progressPercent: number;
+          completedModules: Array<{ key: string; completedAt: string }>;
+        }>;
+      }>;
+    }>('/api/admin/students', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  getAdminStudentContent: (adminKey: string) =>
+    request<{ overrides: Array<{ courseName: string; moduleKey: string; content: Record<string, string> }> }>('/api/admin/student-content', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  saveAdminStudentContent: (adminKey: string, courseName: string, moduleKey: string, content: Record<string, string>) =>
+    request<{ saved: boolean; content: Record<string, string> }>('/api/admin/student-content', {
+      method: 'PUT',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ courseName, moduleKey, content }),
+    }),
+
+  getAdminAnnouncements: (adminKey: string) =>
+    request<{ announcements: Array<{ id: number; title: string; body: string; createdAt: string }> }>('/api/admin/announcements', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  createAdminAnnouncement: (adminKey: string, title: string, body: string) =>
+    request<{ announcement: { id: number; title: string; body: string; createdAt: string } }>('/api/admin/announcements', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ title, body }),
+    }),
+
+  getAdminCertificates: (adminKey: string) =>
+    request<{ requests: Array<{ id: number; studentName: string; email: string; courseName: string; status: string; certificateCode: string | null; adminNote: string | null; requestedAt: string; reviewedAt: string | null }> }>('/api/admin/certificates', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  reviewAdminCertificate: (adminKey: string, id: number, status: 'APPROVED' | 'REJECTED', adminNote = '') =>
+    request<{ updated: boolean; status: string; certificateCode: string | null }>(`/api/admin/certificates/${id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ status, adminNote }),
+    }),
+
+  getStudentAnnouncements: (token: string) =>
+    request<{ announcements: Array<{ id: number; title: string; body: string; createdAt: string }> }>('/api/students/announcements', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  getStudentCertificate: (token: string, courseName: string) =>
+    request<{ certificate: { status: string; certificateCode: string | null; adminNote: string | null; requestedAt: string; reviewedAt: string | null } | null }>(`/api/students/certificate?course=${encodeURIComponent(courseName)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  requestStudentCertificate: (token: string, courseName: string) =>
+    request<{ status: string; alreadyRequested: boolean }>('/api/students/certificate-request', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ courseName }),
     }),
 
   saveAdminSettings: (adminKey: string, settings: Record<string, string>) =>

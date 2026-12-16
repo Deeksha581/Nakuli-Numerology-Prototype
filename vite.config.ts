@@ -8,7 +8,9 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        // Use IPv4 explicitly so Vite's proxy reaches the API on Windows even
+        // when `localhost` resolves to IPv6 first.
+        target: 'http://127.0.0.1:3001',
         changeOrigin: true,
       },
     },

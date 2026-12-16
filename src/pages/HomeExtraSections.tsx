@@ -24,20 +24,6 @@ const INSTAGRAM_LINK = "https://www.instagram.com/Nagaika_nakuli_numerology/";
 const LINKEDIN_LINK = "https://www.linkedin.com/company/Nagaika-nakuli-numerology/";
 
 export function HomeExtraSections() {
-  // PASTE YOUR GALLERY DATA HERE
-  const [galleryCategory, setGalleryCategory] = useState("All");
-
-  const galleryItems = [
-    { image: "/gallery/event-1.jpg", title: "Numerology Event", category: "Events" },
-    { image: "/gallery/event-2.jpg", title: "Traditional Ceremony", category: "Events" },
-    { image: "/gallery/event-3.jpg", title: "Special Event", category: "Events" },
-    { image: "/gallery/consultation-1.jpg", title: "Personal Consultation", category: "Consultations" },
-    { image: "/gallery/certificate-1.jpg", title: "Certificate Ceremony", category: "Testimonials" },
-    { image: "/gallery/certificate-2.jpg", title: "Learning Achievement", category: "Testimonials" },
-    { image: "/gallery/testimonial-1.jpg", title: "Client Experience", category: "Testimonials" },
-    { image: "/gallery/testimonial-2.jpg", title: "Client Feedback", category: "Testimonials" },
-  ];
-
   const [activeLifePath, setActiveLifePath] = useState(1);
 
   const lifePathInfo: Record<number, {
@@ -300,68 +286,24 @@ export function HomeExtraSections() {
         </div>
       </section>
 
-{/* PHOTO GALLERY SECTION */}
+{/* GALLERY SECTION */}
 <section className="border-y border-slate-800 bg-[#080D18] px-5 py-20">
   <div className="mx-auto max-w-6xl">
 
     <div className="mb-10 text-center">
       <p className="mb-3 text-xs font-bold uppercase tracking-[3px] text-[#E6C76B]">
-        Our Memories & Moments
+        Learning & Consultation Gallery
       </p>
       <h2 className="text-3xl font-bold text-white">
         Gallery
       </h2>
       <p className="mt-3 text-sm text-slate-400">
-        Explore our events, consultations and memorable experiences.
+        Photos and videos will appear here when they are published.
       </p>
     </div>
-
-    {/* CATEGORY FILTERS */}
-    <div className="mb-8 flex flex-wrap justify-center gap-3">
-      {["All", "Events", "Consultations", "Testimonials"].map((category) => (
-        <button
-          key={category}
-          onClick={() => setGalleryCategory(category)}
-          className={`rounded-full border px-6 py-2 text-sm font-semibold transition ${
-            galleryCategory === category
-              ? "border-[#E6C76B] bg-[#E6C76B] text-black"
-              : "border-[#E6C76B] text-[#E6C76B] hover:bg-[#E6C76B]/10"
-          }`}
-        >
-          {category}
-        </button>
-      ))}
-    </div>
-
-    {/* GALLERY IMAGES */}
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {galleryItems
-        .filter((item) =>
-          galleryCategory === "All" ||
-          item.category === galleryCategory
-        )
-        .map((item) => (
-          <div
-            key={item.image}
-            className="group overflow-hidden rounded-xl border border-slate-700 bg-[#111B2D]"
-          >
-            <img
-              src={item.image}
-              alt={item.title}
-              className="h-56 w-full object-cover transition duration-500 group-hover:scale-105"
-            />
-            <div className="p-3">
-              <p className="text-sm font-semibold text-[#F3E5AB]">
-                {item.title}
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                {item.category}
-              </p>
-            </div>
-          </div>
-        ))}
-    </div>
-
+    <p className="rounded-xl border border-slate-700 bg-[#111B2D] px-6 py-10 text-center text-sm text-slate-400">
+      Authentic gallery media is being prepared. Check back soon.
+    </p>
   </div>
 </section>
 

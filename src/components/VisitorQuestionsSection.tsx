@@ -14,27 +14,8 @@ export interface VisitorQuestionItem {
 
 const STORAGE_KEY = 'nakuli_visitor_questions_v1';
 
-const DEFAULT_QUESTIONS: VisitorQuestionItem[] = [
-  {
-    id: 'q-1',
-    author: 'Ananya R.',
-    topic: "Women's 50% Offer",
-    comment:
-      'Helpful to see the Women 50% offer clearly before booking. Planning to submit details for the Advanced package.',
-    createdAt: 'Recently',
-    adminReply:
-      "Thank you! Select Female and check the Women's 50% Offer box during verification—our team confirms eligibility before final billing.",
-    repliedAt: 'Admin',
-  },
-  {
-    id: 'q-2',
-    author: 'Karthik M.',
-    topic: '36-Point Ashtakoota & Financial Synergy',
-    comment:
-      'Having both the 8 Kootas and financial/loan analysis in one place makes comparing packages much easier.',
-    createdAt: 'Recently',
-  },
-];
+const DEFAULT_QUESTIONS: VisitorQuestionItem[] = [];
+const SAMPLE_QUESTION_IDS = new Set(['q-1', 'q-2', 'c-1', 'c-2']);
 
 interface VisitorQuestionsSectionProps {
   defaultTopic?: string;
@@ -50,7 +31,7 @@ export function VisitorQuestionsSection({
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as VisitorQuestionItem[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed.filter((item) => !SAMPLE_QUESTION_IDS.has(item.id));
       }
     } catch {
       // Ignore storage errors

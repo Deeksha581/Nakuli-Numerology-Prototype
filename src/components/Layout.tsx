@@ -15,6 +15,7 @@ import { api } from '../api/client';
 const PRIMARY_NAV = [
   { to: '/', label: 'Home' },
   { to: '/about', label: 'About Us' },
+  { to: '/anand-ram-palisetty', label: 'Meet Our Numerologist' },
   { to: '/services', label: 'Services' },
   { to: '/why-choose-us', label: 'Why Choose Us' },
   { to: '/media', label: 'Media' },
@@ -23,6 +24,8 @@ const PRIMARY_NAV = [
 ];
 
 const TOOLS_DROPDOWN = [
+  { to: '/free-numerology-report', label: 'Free Birth Date Report' },
+  { to: '/numerology-guides', label: 'Numerology Learning Guides' },
   { to: '/calculators', label: 'Numerology Calculators' },
   { to: '/free-kundali', label: 'Free Kundali' },
   { to: '/horoscope', label: 'Free Horoscope' },
@@ -33,9 +36,89 @@ const TOOLS_DROPDOWN = [
   { to: '/zoom-sessions', label: 'Book a Zoom Session' },
 ];
 
+const SEO_BY_PATH: Record<string, { title: string; description: string }> = {
+  '/': {
+    title: 'Numerology Consultation in Bengaluru | Nagaika, Nakuli, Nakshatra',
+    description: 'Explore numerology calculators, Life Path guides, and personal or business consultations from Nagaika, Nakuli, Nakshatra Numerology in Bengaluru.',
+  },
+  '/about': { title: 'About Our Numerology Consultancy | Bengaluru', description: 'Learn about Nagaika, Nakuli, Nakshatra Numerology, our consultation approach, and the people behind the service.' },
+  '/anand-ram-palisetty': { title: 'Anand Ram Palisetty | Numerologist and Astrology Consultant', description: 'Meet Anand Ram Palisetty, numerologist and astrology consultant in Fraser Town, Bengaluru. View his consultation services, credentials, and contact details.' },
+  '/free-numerology-report': { title: 'Free Numerology Report from Your Birth Date', description: 'Calculate a Life Path number, Birth Number, and Lo Shu date grid with a free browser-based numerology report that shows its method.' },
+  '/numerology-guides': { title: 'Numerology Guides: Life Path, Birth Number and Lo Shu Grid', description: 'Learn how selected numerology birth-date calculations and the Lo Shu grid work, with examples and transparent explanations.' },
+  '/services': { title: 'Numerology Consultation Services in Bengaluru', description: 'Explore personal numerology readings, name analysis, marriage compatibility guidance, business consultations, and learning options.' },
+  '/marriage-compatibility': { title: 'Marriage Compatibility Numerology Guidance', description: 'Explore relationship and compatibility guidance using numerology and birth-date analysis. Interpretations are educational and not guarantees.' },
+  '/why-choose-us': { title: 'Our Approach to Numerology Guidance', description: 'See how our numerology consultations explain calculations, limitations, and practical reflection.' },
+  '/blog': { title: 'Numerology Guides: Life Path Numbers 1–9', description: 'Read introductory guides to Life Path numbers, number calculations, and numerology concepts.' },
+  '/media': { title: 'Numerology Videos and Learning Gallery', description: 'Browse original numerology learning videos and illustrations published by Nagaika, Nakuli, Nakshatra Numerology.' },
+  '/enquiry': { title: 'Book a Numerology Consultation | Bengaluru', description: 'Send a consultation enquiry and ask about personal, family, career, or business numerology services.' },
+  '/contact': { title: 'Contact Nagaika Numerology | Bengaluru', description: 'Contact Nagaika, Nakuli, Nakshatra Numerology to ask about consultations, student courses, or support.' },
+  '/calculators': { title: 'Free Numerology Calculators', description: 'Explore Life Path, Birth Number, name, mobile, vehicle, and Lo Shu numerology calculators.' },
+  '/free-kundali': { title: 'Free Kundali and Birth Chart Information', description: 'Explore birth chart resources and learn about consultation options.' },
+  '/horoscope': { title: 'Horoscope and Numerology Resources', description: 'Explore horoscope resources and numerology insights for reflection and learning.' },
+  '/explore': { title: 'Explore Numerology Concepts and Tools', description: 'Discover numerology topics, number meanings, and free tools for learning.' },
+  '/today': { title: 'Daily Numerology', description: 'View a daily numerology reflection and learn how number themes are calculated.' },
+  '/zoom-sessions': { title: 'Book an Online Numerology Session', description: 'View available online numerology sessions and request a consultation.' },
+  '/student-login': { title: 'Student Learning Portal Sign In', description: 'Sign in or register to access the numerology student learning portal.' },
+  '/student-dashboard': { title: 'Student Learning Portal', description: 'Access enrolled numerology courses, lesson progress, announcements, and certificates.' },
+  '/admin': { title: 'Admin Console', description: 'Private website administration console.' },
+};
+
+function setMeta(selector: string, attribute: 'name' | 'property', key: string, content: string) {
+  let element = document.head.querySelector<HTMLMetaElement>(selector);
+  if (!element) {
+    element = document.createElement('meta');
+    element.setAttribute(attribute, key);
+    document.head.appendChild(element);
+  }
+  element.content = content;
+}
+
 export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+
+  useEffect(() => {
+    const meta = SEO_BY_PATH[location.pathname] || SEO_BY_PATH['/'];
+    const privatePage = ['/admin', '/student-login', '/student-dashboard'].includes(location.pathname);
+    const canonicalUrl = `https://numerologybangalore.in${location.pathname}`;
+    document.title = meta.title;
+    setMeta('meta[name="description"]', 'name', 'description', meta.description);
+    setMeta('meta[name="robots"]', 'name', 'robots', privatePage ? 'noindex, nofollow' : 'index, follow');
+    setMeta('meta[property="og:title"]', 'property', 'og:title', meta.title);
+    setMeta('meta[property="og:description"]', 'property', 'og:description', meta.description);
+    setMeta('meta[property="og:type"]', 'property', 'og:type', 'website');
+    setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+    setMeta('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary');
+    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', meta.title);
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', meta.description);
+
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.appendChild(canonical);
+    }
+    canonical.href = canonicalUrl;
+
+    let structuredData = document.getElementById('site-organization-schema');
+    if (location.pathname === '/') {
+      if (!structuredData) {
+        structuredData = document.createElement('script');
+        structuredData.id = 'site-organization-schema';
+        structuredData.type = 'application/ld+json';
+        document.head.appendChild(structuredData);
+      }
+      structuredData.textContent = JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: 'Nagaika, Nakuli, Nakshatra Numerology',
+        url: 'https://numerologybangalore.in/',
+        logo: 'https://numerologybangalore.in/logo-mark.svg',
+      });
+    } else {
+      structuredData?.remove();
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     if (location.pathname === '/admin') return;
@@ -492,6 +575,7 @@ export function Layout() {
 
         {/* Copyright */}
         <div className="border-t border-slate-800 px-4 py-5 text-center text-xs text-slate-500">
+          <p className="mx-auto mb-3 max-w-4xl leading-5">Numerology content is offered for education and personal reflection. It does not guarantee outcomes or replace qualified medical, legal, financial, or mental-health advice.</p>
           © {new Date().getFullYear()} Nagaika, Nakuli, Nakshatra Numerology (numerologybangalore.in). All
           rights reserved.
         </div>

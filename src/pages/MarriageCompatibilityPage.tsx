@@ -193,27 +193,8 @@ const FAQ_ITEMS: FaqItem[] = [
   },
 ];
 
-const INITIAL_COMMENTS: VisitorQueryComment[] = [
-  {
-    id: 'c-1',
-    author: 'Ananya R.',
-    topic: "Women's 50% Offer",
-    comment:
-      'Helpful to see the Women 50% offer clearly before booking. Planning to submit details for the Advanced package.',
-    createdAt: 'Recently',
-    adminReply:
-      "Thank you! Select Female and check the Women's 50% Offer option during verification. Admin confirms eligibility before final payment.",
-    repliedAt: 'Admin',
-  },
-  {
-    id: 'c-2',
-    author: 'Karthik M.',
-    topic: '36-Point Ashtakoota & Financial Synergy',
-    comment:
-      'Having both the 8 Kootas and financial/loan analysis in one place makes comparing packages much easier.',
-    createdAt: 'Recently',
-  },
-];
+const INITIAL_COMMENTS: VisitorQueryComment[] = [];
+const SAMPLE_COMMENT_IDS = new Set(['c-1', 'c-2', 'q-1', 'q-2']);
 
 function reduceToSingleDigit(total: number): number {
   let num = Math.abs(total);
@@ -252,7 +233,7 @@ export function MarriageCompatibilityPage() {
       const saved = localStorage.getItem(COMMENTS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as VisitorQueryComment[];
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed.filter((item) => !SAMPLE_COMMENT_IDS.has(item.id));
       }
     } catch {
       // Ignore storage errors

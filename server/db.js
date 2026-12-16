@@ -93,7 +93,8 @@ export function getDb() {
       event_type TEXT NOT NULL,
       target TEXT NOT NULL,
       visitor_key TEXT,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      environment TEXT NOT NULL DEFAULT 'local'
     );
 
     CREATE TABLE IF NOT EXISTS user_reports (
@@ -145,7 +146,8 @@ export function getDb() {
       comment TEXT NOT NULL,
       location TEXT,
       status TEXT NOT NULL DEFAULT 'APPROVED',
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      is_demo INTEGER NOT NULL DEFAULT 0
     );
 
     -- STUDENT AND CUSTOMER ACCOUNTS
@@ -294,6 +296,17 @@ export function getDb() {
     );
   `);
 
+  const siteEventColumns = db.prepare('PRAGMA table_info(site_events)').all().map((column) => column.name);
+  if (!siteEventColumns.includes('environment')) {
+    db.exec("ALTER TABLE site_events ADD COLUMN environment TEXT NOT NULL DEFAULT 'local'");
+  }
+
+  const reviewColumns = db.prepare('PRAGMA table_info(reviews)').all().map((column) => column.name);
+  if (!reviewColumns.includes('is_demo')) db.exec('ALTER TABLE reviews ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0');
+  db.prepare(`UPDATE reviews SET is_demo = 1 WHERE author_name IN (?, ?, ?, ?)`).run(
+    'Aarav & Meera Sharma', 'Horizon FinTech Pvt Ltd', 'Divya R. Nair', 'Suresh K. Patel'
+  );
+
   try {
     db.exec('ALTER TABLE chat_sessions ADD COLUMN question TEXT');
   } catch {
@@ -347,46 +360,69 @@ export function getDb() {
     );
   `);
 
-  const reviewCount = db.prepare('SELECT COUNT(*) AS count FROM reviews').get();
-  if (!reviewCount || reviewCount.count === 0) {
-    const insertReview = db.prepare(`
-      INSERT INTO reviews (author_name, service_title, rating, comment, location, status, created_at)
-      VALUES (?, ?, ?, ?, ?, 'APPROVED', ?)
-    `);
-    const now = new Date().toISOString();
-    insertReview.run(
-      'Aarav & Meera Sharma',
-      'Marriage Horoscope & Kundli Matching',
-      5,
-      'Clear, calm, and deeply practical guidance. Gave our families complete peace of mind before finalizing the date.',
-      'Koramangala, Bengaluru',
-      now
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS student_module_progress (
+      student_id INTEGER NOT NULL,
+      course_name TEXT NOT NULL,
+      module_key TEXT NOT NULL,
+      completed_at TEXT NOT NULL,
+      PRIMARY KEY (student_id, course_name, module_key),
+      FOREIGN KEY (student_id) REFERENCES portal_users(id) ON DELETE CASCADE
     );
-    insertReview.run(
-      'Horizon FinTech Pvt Ltd',
-      'Corporate Consultation & Brand Naming',
-      5,
-      'Aligned our brand name phonetics and co-founder DOB harmony before our institutional round. Exceptional analytical clarity.',
-      'Indiranagar, Bengaluru',
-      now
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS student_course_content (
+      course_name TEXT NOT NULL,
+      module_key TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (course_name, module_key)
     );
-    insertReview.run(
-      'Divya R. Nair',
-      'Career & Job Guidance',
-      5,
-      'Transitioned from corporate audit to product management during my personal year 5 window. Accurate and non-superstitious!',
-      'Whitefield, Bengaluru',
-      now
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS student_announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      created_at TEXT NOT NULL
     );
-    insertReview.run(
-      'Suresh K. Patel',
-      'Housewarming / Griha Pravesh',
-      5,
-      'Muhurat calculation and house number vibrational review were thoroughly explained with complete family chart alignment.',
-      'HSR Layout, Bengaluru',
-      now
+    CREATE TABLE IF NOT EXISTS student_certificate_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL,
+      course_name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      certificate_code TEXT,
+      admin_note TEXT,
+      requested_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      UNIQUE(student_id, course_name),
+      FOREIGN KEY (student_id) REFERENCES portal_users(id) ON DELETE CASCADE
     );
-  }
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS student_course_enrollments (
+      student_id INTEGER NOT NULL,
+      course_name TEXT NOT NULL,
+      enrolled_at TEXT NOT NULL,
+      payment_id TEXT NOT NULL UNIQUE,
+      order_id TEXT NOT NULL UNIQUE,
+      amount_inr INTEGER NOT NULL,
+      PRIMARY KEY (student_id, course_name),
+      FOREIGN KEY (student_id) REFERENCES portal_users(id) ON DELETE CASCADE
+    );
+  `);
+
+  // Existing student accounts keep their original paid course after upgrade.
+  db.prepare(`
+    INSERT OR IGNORE INTO student_course_enrollments
+      (student_id, course_name, enrolled_at, payment_id, order_id, amount_inr)
+    SELECT id, course_interest, created_at, 'legacy-payment-' || id, 'legacy-order-' || id, 0
+    FROM portal_users
+    WHERE role = 'STUDENT' AND course_interest IS NOT NULL AND TRIM(course_interest) != ''
+  `).run();
 
   const existingSettings = db.prepare('SELECT COUNT(*) as count FROM system_settings').get();
   if (!existingSettings || existingSettings.count === 0) {

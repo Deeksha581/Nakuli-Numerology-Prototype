@@ -22,12 +22,72 @@ import {
 import { analyzeNumerologyProfile } from './lib/numerology.js';
 
 const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY || 'nakuli5-admin-2026';
+function getStudentSessionSecret() {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  if (process.env.NODE_ENV === 'production') return '';
+
+  // Keep local student sessions valid after a dev server restart.
+  const secretPath = path.resolve(process.cwd(), 'data', '.student-session-secret');
+  fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+  try {
+    const existing = fs.readFileSync(secretPath, 'utf8').trim();
+    if (existing) return existing;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.writeFileSync(secretPath, generated, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+    return generated;
+  } catch (error) {
+    // Another dev server may have created the file at the same time.
+    if (error.code === 'EEXIST') return fs.readFileSync(secretPath, 'utf8').trim();
+    throw error;
+  }
+}
+const STUDENT_SESSION_SECRET = getStudentSessionSecret();
 const CLIENT_URL = (
   process.env.CLIENT_URL ||
   process.env.RENDER_EXTERNAL_URL ||
   'http://localhost:5173'
 ).replace(/\/$/, '');
+function getAnalyticsEnvironment() {
+  const deploymentUrl = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_APP_URL || CLIENT_URL;
+  let isPublicUrl = false;
+  try {
+    const hostname = new URL(deploymentUrl).hostname.toLowerCase();
+    isPublicUrl = !['localhost', '127.0.0.1', '::1'].includes(hostname) && !hostname.endsWith('.local');
+  } catch { /* An invalid or missing public URL remains local/demo traffic. */ }
+  return process.env.NODE_ENV === 'production' && isPublicUrl ? 'live' : 'local';
+}
 const MEMBERSHIP_PRICE_INR = 20;
+const STUDENT_COURSE_CATALOG = {
+  'Numerology Basics': { price: 999, level: 'Beginner' },
+  'Advanced Numerology': { price: 2999, level: 'Advanced' },
+  'Chaldean Numerology': { price: 2499, level: 'Specialist' },
+  'Vedic Numerology': { price: 2499, level: 'Specialist' },
+  'Lo Shu Grid': { price: 1499, level: 'Specialist' },
+};
+
+function getStudentCourseCatalog() {
+  let configuredPrices = null;
+  const pricesConfirmed = process.env.STUDENT_COURSE_PRICES_CONFIRMED === 'true';
+  try {
+    if (process.env.STUDENT_COURSE_PRICES_INR) {
+      configuredPrices = JSON.parse(process.env.STUDENT_COURSE_PRICES_INR);
+    }
+  } catch {
+    throw new Error('STUDENT_COURSE_PRICES_INR must be a JSON object of course prices.');
+  }
+  return Object.entries(STUDENT_COURSE_CATALOG).map(([title, course]) => {
+    const price = configuredPrices ? Number(configuredPrices[title]) : course.price;
+    if (!Number.isSafeInteger(price) || price < 1) {
+      throw new Error(`A valid INR price is required for ${title}.`);
+    }
+    return { title, priceInr: price, level: course.level, priceIsDraft: !pricesConfirmed };
+  });
+}
 
 function hasValidAdminKey(providedKey) {
   if (!ADMIN_KEY || typeof providedKey !== 'string') return false;
@@ -59,7 +119,7 @@ function verifyStudentPassword(password, storedHash) {
 }
 
 function createStudentToken(studentId) {
-  const secret = process.env.SESSION_SECRET;
+  const secret = STUDENT_SESSION_SECRET;
   if (!secret) {
     throw new Error('SESSION_SECRET is not configured.');
   }
@@ -82,7 +142,7 @@ function createStudentToken(studentId) {
 
 function readStudentToken(token) {
   try {
-    const secret = process.env.SESSION_SECRET;
+    const secret = STUDENT_SESSION_SECRET;
     if (!secret) return null;
 
     const [payload, signature] = String(token || '').split('.');
@@ -127,13 +187,13 @@ function requireStudent(req, res, next) {
     .prepare(
       `SELECT id, full_name, email, phone, course_interest, role
        FROM portal_users
-       WHERE id = ? AND role = 'STUDENT' AND email_verified = 1`
+       WHERE id = ? AND role = 'STUDENT'`
     )
     .get(session.sub);
 
   if (!student) {
     return res.status(401).json({
-      error: 'Student account not found or not verified.',
+      error: 'Student account not found.',
     });
   }
 
@@ -189,7 +249,7 @@ function requireAdmin(req, res, next) {
 export function createApp() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
-  registerAdminAndVisitorRoutes(app, getDb);
+  registerAdminAndVisitorRoutes(app);
 
   app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', CLIENT_URL);
@@ -378,70 +438,6 @@ export function createApp() {
       gallery,
     });
   });
-// ... all your existing middleware and app.get / app.post / app.use routes above ...
-
-app.get('/api/visitor-queries', (req, res) => {
-  const queries = readVisitorQueries();
-  res.json({ queries });
-});
-
-app.post('/api/visitor-queries', (req, res) => {
-  const { id, author, topic, comment, createdAt } = req.body || {};
-  const cleanComment = String(comment || '')
-    .replace(/\b\d{4}\s?\d{4}\s?\d{4}\b/g, '[Aadhaar Redacted]')
-    .trim();
-
-  if (!cleanComment) {
-    return res.status(400).json({ error: 'Comment text is required.' });
-  }
-
-  const newEntry = {
-    id: String(id || `q-${Date.now()}`),
-    author: String(author || 'Visitor').trim() || 'Visitor',
-    topic: String(topic || 'General Question').trim() || 'General Question',
-    comment: cleanComment,
-    createdAt: String(createdAt || 'Just now'),
-  };
-
-  const current = readVisitorQueries();
-  const updated = [newEntry, ...current];
-  writeVisitorQueries(updated);
-
-  return res.status(201).json({ query: newEntry, queries: updated });
-});
-
-app.patch('/api/visitor-queries/:id/reply', (req, res) => {
-  const { id } = req.params;
-  const replyText = String(req.body?.adminReply || '').trim();
-  const repliedAt = String(req.body?.repliedAt || 'Admin').trim() || 'Admin';
-
-  if (!replyText) {
-    return res.status(400).json({ error: 'Admin reply text is required.' });
-  }
-
-  const current = readVisitorQueries();
-  let matched = null;
-
-  const updated = current.map((item) => {
-    if (item.id === id) {
-      matched = {
-        ...item,
-        adminReply: replyText,
-        repliedAt,
-      };
-      return matched;
-    }
-    return item;
-  });
-
-  if (!matched) {
-    return res.status(404).json({ error: 'Visitor query not found.' });
-  }
-
-  writeVisitorQueries(updated);
-  return res.json({ query: matched, queries: updated });
-});
-
   // ==========================================
   // ₹20 YOUTUBE MEMBERSHIP ORDER & VERIFICATION
   // ==========================================
@@ -575,36 +571,40 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
     }
     const safeTarget = String(target).slice(0, 160);
     const safeVisitorKey = String(visitorKey).slice(0, 100);
+    const environment = getAnalyticsEnvironment();
+    const publicTrafficEnvironment = 'live';
     getDb()
       .prepare(
-        'INSERT INTO site_events (event_type, target, visitor_key, created_at) VALUES (?, ?, ?, ?)'
+        'INSERT INTO site_events (event_type, target, visitor_key, created_at, environment) VALUES (?, ?, ?, ?, ?)'
       )
-      .run(eventType, safeTarget, safeVisitorKey, new Date().toISOString());
+      .run(eventType, safeTarget, safeVisitorKey, new Date().toISOString(), environment);
     return res.status(201).json({ recorded: true });
   });
 
   app.get('/api/analytics/summary', (_req, res) => {
     const db = getDb();
+    const environment = getAnalyticsEnvironment();
     const pageViews = db
-      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view'")
-      .get()?.count || 0;
+      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view' AND environment = ?")
+      .get(publicTrafficEnvironment)?.count || 0;
     const uniqueVisitors = db
       .prepare(
-        "SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS count FROM site_events WHERE event_type = 'page_view'"
+        "SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS count FROM site_events WHERE event_type = 'page_view' AND environment = ?"
       )
-      .get()?.count || 0;
+      .get(publicTrafficEnvironment)?.count || 0;
     const contentLikes = db
-      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like'")
-      .get()?.count || 0;
+      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like' AND environment = ?")
+      .get(publicTrafficEnvironment)?.count || 0;
     const contentShares = db
-      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'share'")
-      .get()?.count || 0;
+      .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'share' AND environment = ?")
+      .get(publicTrafficEnvironment)?.count || 0;
 
     return res.json({
       pageViews,
       uniqueVisitors,
       contentLikes,
       contentShares,
+      mode: environment,
     });
   });
 
@@ -652,6 +652,8 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
   // ==========================================
   app.get('/api/admin/dashboard', requireAdmin, (_req, res) => {
     const db = getDb();
+    const analyticsEnvironment = getAnalyticsEnvironment();
+    const publicTrafficEnvironment = 'live';
 
     const totalEnquiries = db.prepare('SELECT COUNT(*) AS count FROM enquiries').get()?.count || 0;
     const totalBookings = db.prepare('SELECT COUNT(*) AS count FROM bookings').get()?.count || 0;
@@ -663,20 +665,35 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
     const chatInteractions =
       db.prepare('SELECT COUNT(*) AS count FROM chat_sessions').get()?.count || 0;
     const pageViews =
-      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view'").get()
+      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view' AND environment = ?").get(publicTrafficEnvironment)
         ?.count || 0;
     const uniqueVisitors =
       db
         .prepare(
-          "SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS count FROM site_events WHERE event_type = 'page_view'"
+          "SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS count FROM site_events WHERE event_type = 'page_view' AND environment = ?"
         )
-        .get()?.count || 0;
+        .get(publicTrafficEnvironment)?.count || 0;
     const contentShares =
-      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'share'").get()
+      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'share' AND environment = ?").get(publicTrafficEnvironment)
         ?.count || 0;
     const contentLikes =
-      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like'").get()
+      db.prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like' AND environment = ?").get(publicTrafficEnvironment)
         ?.count || 0;
+    const totalStudents = db.prepare("SELECT COUNT(*) AS count FROM portal_users WHERE role = 'STUDENT'").get()?.count || 0;
+    const dailyTraffic = db.prepare(`
+      SELECT date(created_at) AS day,
+             COUNT(*) AS pageViews,
+             COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS visitors
+      FROM site_events
+      WHERE event_type = 'page_view' AND environment = ? AND date(created_at) >= date('now', '-6 days')
+      GROUP BY date(created_at)
+      ORDER BY day
+    `).all(publicTrafficEnvironment);
+    const topPages = db.prepare(`
+      SELECT target AS path, COUNT(*) AS views
+      FROM site_events WHERE event_type = 'page_view' AND environment = ?
+      GROUP BY target ORDER BY views DESC LIMIT 6
+    `).all(publicTrafficEnvironment);
 
     const enquiries = db.prepare('SELECT * FROM enquiries ORDER BY id DESC LIMIT 100').all();
     const bookings = db.prepare('SELECT * FROM bookings ORDER BY id DESC LIMIT 100').all();
@@ -700,18 +717,504 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
         uniqueVisitors,
         contentShares,
         contentLikes,
+        totalStudents,
       },
       enquiries,
       bookings,
       notifications,
       chatSessions,
       reports,
+      analytics: { mode: analyticsEnvironment, dailyTraffic, topPages },
       settings,
     });
   });
 
+  app.get('/api/admin/students', requireAdmin, (_req, res) => {
+    const db = getDb();
+    const students = db.prepare(`
+      SELECT id, full_name AS fullName, email, phone, course_interest AS courseInterest,
+             created_at AS createdAt
+      FROM portal_users
+      WHERE role = 'STUDENT'
+      ORDER BY created_at DESC
+    `).all();
+    const enrollmentRows = db.prepare(`
+      SELECT e.student_id AS studentId, e.course_name AS courseName,
+             e.enrolled_at AS enrolledAt, e.amount_inr AS amountInr,
+             p.module_key AS moduleKey, p.completed_at AS completedAt
+      FROM student_course_enrollments e
+      LEFT JOIN student_module_progress p
+        ON p.student_id = e.student_id AND p.course_name = e.course_name
+      ORDER BY e.enrolled_at DESC, p.completed_at
+    `).all();
+    const enrollmentsByStudent = new Map();
+    for (const row of enrollmentRows) {
+      if (!enrollmentsByStudent.has(row.studentId)) enrollmentsByStudent.set(row.studentId, new Map());
+      const courses = enrollmentsByStudent.get(row.studentId);
+      if (!courses.has(row.courseName)) {
+        courses.set(row.courseName, {
+          courseName: row.courseName,
+          enrolledAt: row.enrolledAt,
+          amountInr: Number(row.amountInr || 0),
+          completedModules: [],
+        });
+      }
+      if (row.moduleKey) courses.get(row.courseName).completedModules.push({
+        key: row.moduleKey,
+        completedAt: row.completedAt,
+      });
+    }
+    return res.json({
+      students: students.map((student) => ({
+        ...student,
+        enrollments: [...(enrollmentsByStudent.get(student.id)?.values() || [])].map((course) => ({
+          ...course,
+          totalModules: 4,
+          progressPercent: Math.round((course.completedModules.length / 4) * 100),
+        })),
+      })),
+    });
+  });
+
+  const studentModuleKeys = {
+    'Numerology Basics': ['numerology-foundations', 'birth-number-life-path', 'personal-year-cycles', 'reading-practice'],
+    'Advanced Numerology': ['compound-numbers', 'name-analysis-methods', 'timing-cycles', 'client-case-studies'],
+    'Chaldean Numerology': ['chaldean-chart', 'name-vibration', 'compound-number-meanings', 'name-correction'],
+    'Vedic Numerology': ['planetary-numbers', 'birth-date-reading', 'number-remedies', 'integrated-readings'],
+    'Lo Shu Grid': ['build-lo-shu-grid', 'missing-repeated-numbers', 'grid-arrows-patterns', 'grid-reading-practice'],
+  };
+
+  app.get('/api/admin/student-content', requireAdmin, (_req, res) => {
+    const rows = getDb().prepare('SELECT course_name AS courseName, module_key AS moduleKey, content_json AS contentJson, updated_at AS updatedAt FROM student_course_content ORDER BY course_name, module_key').all();
+    return res.json({ overrides: rows.map((row) => ({ ...row, content: JSON.parse(row.contentJson) })) });
+  });
+
+  app.put('/api/admin/student-content', requireAdmin, (req, res) => {
+    const courseName = String(req.body?.courseName || '');
+    const moduleKey = String(req.body?.moduleKey || '');
+    const content = req.body?.content;
+    const allowedFields = ['title', 'lesson', 'activity', 'search'];
+    if (!studentModuleKeys[courseName]?.includes(moduleKey) || !content || typeof content !== 'object') {
+      return res.status(400).json({ error: 'Select a valid course module and provide its content.' });
+    }
+    const cleaned = {};
+    for (const field of allowedFields) {
+      if (typeof content[field] === 'string' && content[field].trim()) {
+        cleaned[field] = content[field].trim().slice(0, field === 'lesson' || field === 'activity' ? 3000 : 240);
+      }
+    }
+    if (!Object.keys(cleaned).length) return res.status(400).json({ error: 'Enter at least one content field to save.' });
+    const db = getDb();
+    const existing = db.prepare('SELECT content_json FROM student_course_content WHERE course_name = ? AND module_key = ?').get(courseName, moduleKey);
+    let merged = {};
+    if (existing) {
+      try { merged = JSON.parse(existing.content_json); } catch { /* replace malformed legacy content */ }
+    }
+    const saved = { ...merged, ...cleaned };
+    db.prepare(`INSERT INTO student_course_content (course_name, module_key, content_json, updated_at)
+      VALUES (?, ?, ?, ?) ON CONFLICT(course_name, module_key) DO UPDATE SET content_json = excluded.content_json, updated_at = excluded.updated_at`)
+      .run(courseName, moduleKey, JSON.stringify(saved), new Date().toISOString());
+    return res.json({ saved: true, content: saved });
+  });
+
+  app.get('/api/students/content', (_req, res) => {
+    const rows = getDb().prepare('SELECT course_name AS courseName, module_key AS moduleKey, content_json AS contentJson FROM student_course_content').all();
+    const overrides = {};
+    for (const row of rows) {
+      try {
+        overrides[`${row.courseName}:${row.moduleKey}`] = JSON.parse(row.contentJson);
+      } catch { /* ignore malformed content and preserve the built-in lesson */ }
+    }
+    return res.json({ overrides });
+  });
+
+  app.get('/api/admin/announcements', requireAdmin, (_req, res) => {
+    const announcements = getDb().prepare(`
+      SELECT id, title, body, created_at AS createdAt
+      FROM student_announcements ORDER BY id DESC LIMIT 100
+    `).all();
+    return res.json({ announcements });
+  });
+
+  app.post('/api/admin/announcements', requireAdmin, (req, res) => {
+    const title = String(req.body?.title || '').trim();
+    const body = String(req.body?.body || '').trim();
+    if (title.length < 3 || title.length > 120 || body.length < 3 || body.length > 3000) {
+      return res.status(400).json({ error: 'Enter an announcement title (3–120 characters) and message (3–3000 characters).' });
+    }
+    const createdAt = new Date().toISOString();
+    const result = getDb().prepare('INSERT INTO student_announcements (title, body, created_at) VALUES (?, ?, ?)').run(title, body, createdAt);
+    return res.status(201).json({ announcement: { id: Number(result.lastInsertRowid), title, body, createdAt } });
+  });
+
+  app.get('/api/admin/certificates', requireAdmin, (_req, res) => {
+    const requests = getDb().prepare(`
+      SELECT r.id, r.student_id AS studentId, u.full_name AS studentName,
+             u.email, r.course_name AS courseName, r.status,
+             r.certificate_code AS certificateCode, r.admin_note AS adminNote,
+             r.requested_at AS requestedAt, r.reviewed_at AS reviewedAt
+      FROM student_certificate_requests r
+      JOIN portal_users u ON u.id = r.student_id
+      ORDER BY CASE r.status WHEN 'PENDING' THEN 0 ELSE 1 END, r.requested_at DESC
+    `).all();
+    return res.json({ requests });
+  });
+
+  app.patch('/api/admin/certificates/:id', requireAdmin, (req, res) => {
+    const requestId = Number(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    const adminNote = String(req.body?.adminNote || '').trim().slice(0, 1000);
+    if (!Number.isSafeInteger(requestId) || !['APPROVED', 'REJECTED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose approve or reject for a valid certificate request.' });
+    }
+    const db = getDb();
+    const existing = db.prepare('SELECT id, status, certificate_code FROM student_certificate_requests WHERE id = ?').get(requestId);
+    if (!existing) return res.status(404).json({ error: 'Certificate request not found.' });
+    if (existing.status !== 'PENDING') return res.status(409).json({ error: 'This certificate request has already been reviewed.' });
+    const certificateCode = status === 'APPROVED'
+      ? `NN-${new Date().getFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
+      : null;
+    db.prepare(`UPDATE student_certificate_requests
+      SET status = ?, certificate_code = ?, admin_note = ?, reviewed_at = ? WHERE id = ?`)
+      .run(status, certificateCode, adminNote || null, new Date().toISOString(), requestId);
+    return res.json({ updated: true, status, certificateCode });
+  });
+
+  app.get('/api/students/announcements', requireStudent, (_req, res) => {
+    const announcements = getDb().prepare(`
+      SELECT id, title, body, created_at AS createdAt
+      FROM student_announcements ORDER BY id DESC LIMIT 30
+    `).all();
+    return res.json({ announcements });
+  });
+
+  app.get('/api/students/certificate', requireStudent, (req, res) => {
+    const courseName = String(req.query.course || '').trim();
+    const db = getDb();
+    const enrolled = db.prepare('SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?').get(req.student.id, courseName);
+    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this course.' });
+    const certificate = db.prepare(`
+      SELECT status, certificate_code AS certificateCode, admin_note AS adminNote,
+             requested_at AS requestedAt, reviewed_at AS reviewedAt
+      FROM student_certificate_requests WHERE student_id = ? AND course_name = ?
+    `).get(req.student.id, courseName) || null;
+    return res.json({ certificate });
+  });
+
+  app.post('/api/students/certificate-request', requireStudent, (req, res) => {
+    const courseName = String(req.body?.courseName || '').trim();
+    const allowedModules = studentModuleKeys[courseName];
+    if (!allowedModules) return res.status(400).json({ error: 'Select one of your enrolled courses.' });
+    const db = getDb();
+    const enrolled = db.prepare('SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?').get(req.student.id, courseName);
+    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this course.' });
+    const completed = db.prepare('SELECT module_key FROM student_module_progress WHERE student_id = ? AND course_name = ?').all(req.student.id, courseName).map((row) => row.module_key);
+    if (!allowedModules.every((key) => completed.includes(key))) {
+      return res.status(400).json({ error: 'Complete all course modules before requesting certificate review.' });
+    }
+    const existing = db.prepare('SELECT id, status FROM student_certificate_requests WHERE student_id = ? AND course_name = ?').get(req.student.id, courseName);
+    if (existing?.status === 'APPROVED' || existing?.status === 'PENDING') {
+      return res.json({ status: existing.status, alreadyRequested: true });
+    }
+    const requestedAt = new Date().toISOString();
+    if (existing) {
+      db.prepare(`UPDATE student_certificate_requests SET status = 'PENDING', certificate_code = NULL,
+        admin_note = NULL, requested_at = ?, reviewed_at = NULL WHERE id = ?`).run(requestedAt, existing.id);
+    } else {
+      db.prepare(`INSERT INTO student_certificate_requests (student_id, course_name, status, requested_at)
+        VALUES (?, ?, 'PENDING', ?)`).run(req.student.id, courseName, requestedAt);
+    }
+    return res.status(201).json({ status: 'PENDING', alreadyRequested: false });
+  });
+
   // Remaining existing routes (gallery, reviews, numerology, otp, enquiries, payments, chat, students)
   const validGalleryCategories = ['Events', 'Consultations', 'Testimonials'];
+
+  app.get('/api/students/courses', (_req, res) => {
+    try {
+      return res.json({ courses: getStudentCourseCatalog() });
+    } catch (error) {
+      console.error('Student course pricing config error:', error.message);
+      return res.status(503).json({ error: 'Course pricing is temporarily unavailable.' });
+    }
+  });
+
+  app.post('/api/students/course-order', async (req, res) => {
+    const { fullName, email, phone, course } = req.body || {};
+    const name = String(fullName || '').trim();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const mobile = String(phone || '').replace(/\D/g, '');
+    let courseCatalog;
+    try { courseCatalog = getStudentCourseCatalog(); }
+    catch (error) { return res.status(503).json({ error: error.message }); }
+    const selected = courseCatalog.find((item) => item.title === String(course || '').trim());
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !/^\d{10}$/.test(mobile) || !selected) {
+      return res.status(400).json({ error: 'Enter your name, valid email, 10-digit phone, and select a course.' });
+    }
+    if (getDb().prepare("SELECT id FROM portal_users WHERE email = ? AND role = 'STUDENT'").get(normalizedEmail)) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+    }
+
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    if (!keyId || !secret || keyId.includes('Demo')) {
+      return res.status(503).json({ error: 'Razorpay is not configured. Add Razorpay keys in Admin Settings to accept course payments.' });
+    }
+    if (selected.priceIsDraft && !keyId.startsWith('rzp_test_')) {
+      return res.status(503).json({ error: 'Draft course prices can only be used with Razorpay test keys. Configure final prices before live checkout.' });
+    }
+
+    const receipt = `STU-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    try {
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: selected.priceInr * 100,
+          currency: 'INR',
+          receipt,
+          notes: { purpose: 'student-course-enrollment', course: selected.title, email: normalizedEmail, phone: mobile },
+        }),
+      });
+      const order = await response.json();
+      if (!response.ok || !order.id) {
+        return res.status(502).json({ error: order.error?.description || 'Could not start course checkout.' });
+      }
+      return res.status(201).json({ orderId: order.id, amount: selected.priceInr, currency: 'INR', razorpayKeyId: keyId, course: selected.title, priceIsDraft: selected.priceIsDraft });
+    } catch {
+      return res.status(502).json({ error: 'Could not connect to Razorpay to start checkout.' });
+    }
+  });
+
+  app.get('/api/students/enrollments', requireStudent, (_req, res) => {
+    const rows = getDb().prepare(`
+      SELECT course_name AS courseName, enrolled_at AS enrolledAt,
+        amount_inr AS amountInr
+      FROM student_course_enrollments
+      WHERE student_id = ?
+      ORDER BY enrolled_at, course_name
+    `).all(_req.student.id);
+    return res.json({ enrollments: rows });
+  });
+
+  app.post('/api/students/active-course', requireStudent, (req, res) => {
+    const courseName = String(req.body?.course || '').trim();
+    const db = getDb();
+    const enrollment = db.prepare(`
+      SELECT course_name FROM student_course_enrollments
+      WHERE student_id = ? AND course_name = ?
+    `).get(req.student.id, courseName);
+    if (!enrollment) return res.status(403).json({ error: 'You are not enrolled in this course yet.' });
+    db.prepare('UPDATE portal_users SET course_interest = ? WHERE id = ?')
+      .run(courseName, req.student.id);
+    return res.json({ course: courseName });
+  });
+
+  app.post('/api/students/additional-course-order', requireStudent, async (req, res) => {
+    const courseName = String(req.body?.course || '').trim();
+    let catalog;
+    try { catalog = getStudentCourseCatalog(); }
+    catch (error) { return res.status(503).json({ error: error.message }); }
+    const selected = catalog.find((item) => item.title === courseName);
+    if (!selected) return res.status(400).json({ error: 'Select a valid course.' });
+
+    const db = getDb();
+    if (db.prepare('SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
+      .get(req.student.id, courseName)) {
+      return res.status(409).json({ error: 'You already have access to this course.' });
+    }
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    if (!keyId || !secret || keyId.includes('Demo')) {
+      return res.status(503).json({ error: 'Razorpay is not configured. Add Razorpay keys in Admin Settings to purchase another course.' });
+    }
+    if (selected.priceIsDraft && !keyId.startsWith('rzp_test_')) {
+      return res.status(503).json({ error: 'Draft course prices can only be used with Razorpay test keys. Configure final prices before live checkout.' });
+    }
+
+    const receipt = `STU-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    try {
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: selected.priceInr * 100,
+          currency: 'INR',
+          receipt,
+          notes: {
+            purpose: 'student-additional-course',
+            course: selected.title,
+            studentId: String(req.student.id),
+            email: req.student.email,
+            phone: String(req.student.phone || '').replace(/\D/g, ''),
+          },
+        }),
+      });
+      const order = await response.json();
+      if (!response.ok || !order.id) {
+        return res.status(502).json({ error: order.error?.description || 'Could not start course checkout.' });
+      }
+      return res.status(201).json({
+        orderId: order.id,
+        amount: selected.priceInr,
+        currency: 'INR',
+        razorpayKeyId: keyId,
+        course: selected.title,
+        priceIsDraft: selected.priceIsDraft,
+      });
+    } catch {
+      return res.status(502).json({ error: 'Could not connect to Razorpay to start checkout.' });
+    }
+  });
+
+  app.post('/api/students/additional-course-payment/verify', requireStudent, async (req, res) => {
+    const courseName = String(req.body?.course || '').trim();
+    const { orderId, paymentId, signature } = req.body || {};
+    const db = getDb();
+    if (!STUDENT_COURSE_CATALOG[courseName]) return res.status(400).json({ error: 'Select a valid course.' });
+    if (!orderId || !paymentId || !signature) return res.status(400).json({ error: 'Payment verification details are missing.' });
+    if (db.prepare('SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
+      .get(req.student.id, courseName)) {
+      return res.status(409).json({ error: 'You already have access to this course.' });
+    }
+
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    const expectedSignature = crypto.createHmac('sha256', secret || '')
+      .update(`${orderId}|${paymentId}`).digest();
+    const suppliedSignature = Buffer.from(String(signature), 'hex');
+    if (!secret || suppliedSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(suppliedSignature, expectedSignature)) {
+      return res.status(400).json({ error: 'Course payment signature verification failed.' });
+    }
+
+    try {
+      const auth = `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`;
+      const [paymentResponse, orderResponse] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth } }),
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { Authorization: auth } }),
+      ]);
+      const [payment, order] = await Promise.all([paymentResponse.json(), orderResponse.json()]);
+      const selected = getStudentCourseCatalog().find((item) => item.title === courseName);
+      const mobile = String(req.student.phone || '').replace(/\D/g, '');
+      if (!paymentResponse.ok || !orderResponse.ok || payment.status !== 'captured' ||
+        payment.order_id !== orderId || order.id !== orderId ||
+        order.amount !== selected.priceInr * 100 || payment.amount !== order.amount ||
+        payment.currency !== 'INR' || order.notes?.purpose !== 'student-additional-course' ||
+        order.notes?.course !== courseName || order.notes?.studentId !== String(req.student.id) ||
+        order.notes?.email !== req.student.email || order.notes?.phone !== mobile) {
+        return res.status(400).json({ error: 'Payment is not captured for this course and student.' });
+      }
+
+      const now = new Date().toISOString();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare(`INSERT INTO student_course_enrollments
+          (student_id, course_name, enrolled_at, payment_id, order_id, amount_inr)
+          VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(req.student.id, courseName, now, paymentId, orderId, selected.priceInr);
+        db.prepare('UPDATE portal_users SET course_interest = ? WHERE id = ?')
+          .run(courseName, req.student.id);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        if (String(error.message).includes('UNIQUE constraint failed')) {
+          return res.status(409).json({ error: 'This course or payment has already been applied to the account.' });
+        }
+        throw error;
+      }
+      return res.status(201).json({
+        success: true,
+        course: courseName,
+        amountInr: selected.priceInr,
+        student: { ...req.student, course_interest: courseName },
+      });
+    } catch (error) {
+      console.error('Additional course payment verification failed:', error);
+      return res.status(502).json({ error: 'Could not verify course payment. Please contact support before retrying checkout.' });
+    }
+  });
+
+  app.post('/api/students/course-payment/verify', async (req, res) => {
+    const { fullName, email, phone, course, password, confirmPassword, orderId, paymentId, signature } = req.body || {};
+    const name = String(fullName || '').trim();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const mobile = String(phone || '').replace(/\D/g, '');
+    const selectedCourse = String(course || '').trim();
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || !/^\d{10}$/.test(mobile) || !STUDENT_COURSE_CATALOG[selectedCourse]) {
+      return res.status(400).json({ error: 'Student registration details are incomplete.' });
+    }
+    if (typeof password !== 'string' || password.length < 8 || password !== confirmPassword) {
+      return res.status(400).json({ error: 'Enter matching passwords with at least 8 characters.' });
+    }
+    if (!orderId || !paymentId || !signature) {
+      return res.status(400).json({ error: 'Payment verification details are missing.' });
+    }
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    const expectedSignature = crypto.createHmac('sha256', secret || '').update(`${orderId}|${paymentId}`).digest();
+    const suppliedSignature = Buffer.from(String(signature), 'hex');
+    if (!secret || suppliedSignature.length !== expectedSignature.length || !crypto.timingSafeEqual(suppliedSignature, expectedSignature)) {
+      return res.status(400).json({ error: 'Course payment signature verification failed.' });
+    }
+
+    try {
+      const auth = `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`;
+      const [paymentResponse, orderResponse] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth } }),
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { Authorization: auth } }),
+      ]);
+      const [payment, order] = await Promise.all([paymentResponse.json(), orderResponse.json()]);
+      const catalog = getStudentCourseCatalog();
+      const courseRecord = catalog.find((item) => item.title === selectedCourse);
+      if (!paymentResponse.ok || !orderResponse.ok || payment.status !== 'captured' || payment.order_id !== orderId || order.id !== orderId || order.amount !== courseRecord.priceInr * 100 || payment.amount !== order.amount || payment.currency !== 'INR' || order.notes?.purpose !== 'student-course-enrollment' || order.notes?.course !== selectedCourse || order.notes?.email !== normalizedEmail || order.notes?.phone !== mobile) {
+        return res.status(400).json({ error: 'Payment is not captured for this course and student.' });
+      }
+
+      const db = getDb();
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (db.prepare("SELECT id FROM portal_users WHERE email = ? AND role = 'STUDENT'").get(normalizedEmail)) {
+          db.exec('ROLLBACK');
+          return res.status(409).json({ error: 'Payment was received, but this email already has an account. Please log in or contact support.' });
+        }
+        const now = new Date().toISOString();
+        const result = db.prepare(`INSERT INTO portal_users
+          (full_name, email, phone, password_hash, role, created_at, email_verified, course_interest)
+          VALUES (?, ?, ?, ?, 'STUDENT', ?, 1, ?)`)
+          .run(name, normalizedEmail, mobile, hashStudentPassword(password), now, selectedCourse);
+        const studentId = Number(result.lastInsertRowid);
+        db.prepare('INSERT OR IGNORE INTO student_profiles (user_id) VALUES (?)').run(studentId);
+        db.prepare(`INSERT INTO student_course_enrollments
+          (student_id, course_name, enrolled_at, payment_id, order_id, amount_inr)
+          VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(studentId, selectedCourse, now, paymentId, orderId, order.amount / 100);
+        const token = createStudentToken(studentId);
+        db.exec('COMMIT');
+        return res.status(201).json({
+          success: true,
+          token,
+          student: { id: studentId, full_name: name, email: normalizedEmail, phone: mobile, course_interest: selectedCourse, role: 'STUDENT' },
+          payment: { course: selectedCourse, amountInr: order.amount / 100, paymentId },
+        });
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    } catch (error) {
+      console.error('Course payment verification failed:', error);
+      return res.status(502).json({ error: 'Could not verify the course payment. Please contact support before retrying checkout.' });
+    }
+  });
 
   app.post('/api/students/login', (req, res) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
@@ -732,10 +1235,6 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
     if (!student || !verifyStudentPassword(password, student.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
-    if (!student.email_verified) {
-      return res.status(403).json({ error: 'Please verify your email before logging in.' });
-    }
-
     try {
       const token = createStudentToken(Number(student.id));
       return res.json({
@@ -753,6 +1252,47 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
       console.error('Student login session error:', error);
       return res.status(503).json({ error: 'Student login is temporarily unavailable.' });
     }
+  });
+
+  app.get('/api/students/progress', requireStudent, (req, res) => {
+    const courseName = String(req.query.course || req.student.course_interest || '').trim();
+    const enrolled = getDb().prepare(`
+      SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?
+    `).get(req.student.id, courseName);
+    if (!enrolled) return res.status(403).json({ error: 'You are not enrolled in this course.' });
+    const rows = getDb().prepare(
+      'SELECT module_key FROM student_module_progress WHERE student_id = ? AND course_name = ? ORDER BY completed_at'
+    ).all(req.student.id, courseName);
+    return res.json({ completedModules: rows.map((row) => row.module_key) });
+  });
+
+  app.post('/api/students/progress', requireStudent, (req, res) => {
+    const courseName = String(req.body?.courseName || req.student.course_interest || '').trim();
+    const allowedModules = {
+      'Numerology Basics': ['numerology-foundations', 'birth-number-life-path', 'personal-year-cycles', 'reading-practice'],
+      'Advanced Numerology': ['compound-numbers', 'name-analysis-methods', 'timing-cycles', 'client-case-studies'],
+      'Chaldean Numerology': ['chaldean-chart', 'name-vibration', 'compound-number-meanings', 'name-correction'],
+      'Vedic Numerology': ['planetary-numbers', 'birth-date-reading', 'number-remedies', 'integrated-readings'],
+      'Lo Shu Grid': ['build-lo-shu-grid', 'missing-repeated-numbers', 'grid-arrows-patterns', 'grid-reading-practice'],
+    };
+    const moduleKey = String(req.body?.moduleKey || '');
+    if (!allowedModules[courseName]?.includes(moduleKey) || typeof req.body?.completed !== 'boolean') {
+      return res.status(400).json({ error: 'This module progress update is invalid.' });
+    }
+    const db = getDb();
+    if (!db.prepare(`SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?`)
+      .get(req.student.id, courseName)) {
+      return res.status(403).json({ error: 'You are not enrolled in this course.' });
+    }
+    if (req.body.completed) {
+      db.prepare(`INSERT OR REPLACE INTO student_module_progress
+        (student_id, course_name, module_key, completed_at) VALUES (?, ?, ?, ?)`)
+        .run(req.student.id, courseName, moduleKey, new Date().toISOString());
+    } else {
+      db.prepare('DELETE FROM student_module_progress WHERE student_id = ? AND course_name = ? AND module_key = ?')
+        .run(req.student.id, courseName, moduleKey);
+    }
+    return res.json({ saved: true });
   });
 
   app.get('/api/admin/gallery', requireAdmin, (_req, res) => {
@@ -804,7 +1344,7 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
 
   app.get('/api/reviews', (_req, res) => {
     const rows = getDb()
-      .prepare('SELECT * FROM reviews WHERE status = ? ORDER BY id DESC')
+      .prepare('SELECT * FROM reviews WHERE status = ? AND is_demo = 0 ORDER BY id DESC')
       .all('APPROVED');
     res.json({ reviews: rows });
   });
@@ -1261,112 +1801,10 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
     });
   });
 
-  app.post('/api/students/register', async (req, res) => {
-    try {
-      const { fullName, email, phone, course, password, confirmPassword } = req.body || {};
-      const name = String(fullName || '').trim();
-      const normalizedEmail = String(email || '').trim().toLowerCase();
-      const mobile = String(phone || '').replace(/\D/g, '');
-      const selectedCourse = String(course || '').trim();
-
-      if (name.length < 2) {
-        return res.status(400).json({ error: 'Please enter your full name.' });
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-        return res.status(400).json({ error: 'Please enter a valid email address.' });
-      }
-      if (!/^\d{10}$/.test(mobile)) {
-        return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
-      }
-      if (!selectedCourse) {
-        return res.status(400).json({ error: 'Please select a course.' });
-      }
-      if (typeof password !== 'string' || password.length < 8) {
-        return res.status(400).json({ error: 'Password must contain at least 8 characters.' });
-      }
-      if (password !== confirmPassword) {
-        return res.status(400).json({ error: 'Passwords do not match.' });
-      }
-
-      const db = getDb();
-      const existing = db.prepare('SELECT id FROM portal_users WHERE email = ?').get(normalizedEmail);
-      if (existing) {
-        return res.status(409).json({
-          error: 'An account with this email already exists. Please log in.',
-        });
-      }
-
-      const now = new Date().toISOString();
-      const passwordHash = hashStudentPassword(password);
-      const result = db
-        .prepare(
-          `INSERT INTO portal_users
-            (full_name, email, phone, password_hash, role, created_at,
-             email_verified, course_interest)
-           VALUES (?, ?, ?, ?, 'STUDENT', ?, 0, ?)`
-        )
-        .run(name, normalizedEmail, mobile, passwordHash, now, selectedCourse);
-
-      const studentId = Number(result.lastInsertRowid);
-      db.prepare('INSERT OR IGNORE INTO student_profiles (user_id) VALUES (?)').run(studentId);
-
-      const rawToken = crypto.randomBytes(32).toString('hex');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-      const expiresAt = Date.now() + 30 * 60 * 1000;
-
-      db.prepare(
-        `INSERT OR REPLACE INTO student_email_verifications
-          (user_id, token_hash, expires_at, created_at)
-         VALUES (?, ?, ?, ?)`
-      ).run(studentId, tokenHash, expiresAt, now);
-
-      const apiBase = (
-        process.env.PUBLIC_API_URL ||
-        process.env.RENDER_EXTERNAL_URL ||
-        CLIENT_URL
-      ).replace(/\/$/, '');
-      const verificationLink = `${apiBase}/api/students/verify?token=${encodeURIComponent(rawToken)}`;
-
-      try {
-        await sendRealEmail({
-          to: normalizedEmail,
-          subject: 'Verify your Nagika Student Portal account',
-          text: `Hello ${name}, verify your student account using this link: ${verificationLink}. This link expires in 30 minutes.`,
-          html: `
-            <div style="font-family:Arial;padding:24px;background:#080D18;color:#fff">
-              <h2 style="color:#E6C76B">Nagika, Nakuli Numerology</h2>
-              <p>Hello ${name},</p>
-              <p>Please verify your student account by clicking below:</p>
-              <p>
-                <a href="${verificationLink}"
-                   style="background:#E6C76B;color:#080D18;padding:12px 20px;text-decoration:none;border-radius:8px">
-                  Verify Student Account
-                </a>
-              </p>
-              <p>This link expires in 30 minutes.</p>
-            </div>
-          `,
-        });
-      } catch (emailError) {
-        console.error('Student verification email failed:', emailError.message);
-        return res.status(503).json({
-          success: false,
-          accountCreated: true,
-          error:
-            'Your account was created, but the verification email could not be sent. Please contact support.',
-        });
-      }
-
-      return res.status(201).json({
-        success: true,
-        message: 'Registration successful. Please check your email to verify your account.',
-      });
-    } catch (error) {
-      console.error('Student registration error:', error);
-      return res.status(500).json({
-        error: 'Unable to complete registration. Please try again.',
-      });
-    }
+  app.post('/api/students/register', (_req, res) => {
+    return res.status(410).json({
+      error: 'Student accounts are created after successful course payment. Start from course checkout.',
+    });
   });
 
   app.get('/api/students/verify', (req, res) => {
@@ -1413,95 +1851,80 @@ app.patch('/api/visitor-queries/:id/reply', (req, res) => {
       </div>
     `);
   });
-const VISITOR_QUERIES_PATH = path.join(process.cwd(), 'server', 'visitor-queries.json');
-const ADMIN_PASSKEY = process.env.ADMIN_DASHBOARD_PASSKEY || 'nakuli5-admin-2026';
 
-const DEFAULT_QUERIES = [
-  {
-    id: 'q-home-1',
-    author: 'Ananya R.',
-    topic: "Women's 50% Offer",
-    comment: 'How does admin verification work for the Women 50% offer on compatibility packages?',
-    createdAt: 'Recently',
-    adminReply: "Select Female and check the Women's 50% Offer option during verification.",
-    repliedAt: 'Admin',
-  },
-];
-
-function loadQueriesSafe() {
-  try {
-    if (!fs.existsSync(VISITOR_QUERIES_PATH)) {
-      fs.writeFileSync(VISITOR_QUERIES_PATH, JSON.stringify(DEFAULT_QUERIES, null, 2), 'utf8');
-      return [...DEFAULT_QUERIES];
+  app.post('/api/students/resend-verification', async (req, res) => {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
     }
-    const data = JSON.parse(fs.readFileSync(VISITOR_QUERIES_PATH, 'utf8'));
-    return Array.isArray(data) ? data : [...DEFAULT_QUERIES];
-  } catch (err) {
-    console.error('Visitor queries file error:', err);
-    return [...DEFAULT_QUERIES];
-  }
-}
 
-function saveQueriesSafe(list) {
-  try {
-    fs.writeFileSync(VISITOR_QUERIES_PATH, JSON.stringify(list, null, 2), 'utf8');
-  } catch (err) {
-    console.error('Failed saving visitor queries:', err);
-  }
-}
-
-app.get('/api/visitor-queries', (req, res) => {
-  res.json({ queries: loadQueriesSafe() });
-});
-
-app.post('/api/visitor-queries', (req, res) => {
-  const { id, author, topic, comment, createdAt } = req.body || {};
-  const cleanComment = String(comment || '').trim();
-  if (!cleanComment) {
-    return res.status(400).json({ error: 'Comment is required.' });
-  }
-
-  const entry = {
-    id: String(id || `q-${Date.now()}`),
-    author: String(author || 'Visitor').trim() || 'Visitor',
-    topic: String(topic || 'General Question').trim() || 'General Question',
-    comment: cleanComment,
-    createdAt: String(createdAt || 'Just now'),
-  };
-
-  const updated = [entry, ...loadQueriesSafe()];
-  saveQueriesSafe(updated);
-  return res.status(201).json({ query: entry, queries: updated });
-});
-
-app.patch('/api/visitor-queries/:id/reply', (req, res) => {
-  const replyText = String(req.body?.adminReply || '').trim();
-  if (!replyText) {
-    return res.status(400).json({ error: 'Reply text is required.' });
-  }
-
-  const current = loadQueriesSafe();
-  let updatedItem = null;
-  const updatedList = current.map((item) => {
-    if (item.id === req.params.id) {
-      updatedItem = { ...item, adminReply: replyText, repliedAt: 'Admin' };
-      return updatedItem;
+    const db = getDb();
+    const student = db
+      .prepare(
+        `SELECT id, full_name, email, email_verified
+         FROM portal_users WHERE email = ? AND role = 'STUDENT'`
+      )
+      .get(normalizedEmail);
+    const genericMessage = 'If your account needs verification, a new link has been sent.';
+    if (!student || student.email_verified) {
+      return res.json({ success: true, message: genericMessage });
     }
-    return item;
+
+    const previous = db
+      .prepare(
+        `SELECT token_hash, expires_at, created_at
+         FROM student_email_verifications WHERE user_id = ?`
+      )
+      .get(student.id);
+    if (previous && Date.now() - Date.parse(previous.created_at) < 60_000) {
+      return res.status(429).json({ error: 'Please wait one minute before requesting another link.' });
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const now = new Date().toISOString();
+    db.prepare(
+      `INSERT OR REPLACE INTO student_email_verifications
+        (user_id, token_hash, expires_at, created_at)
+       VALUES (?, ?, ?, ?)`
+    ).run(student.id, tokenHash, Date.now() + 30 * 60 * 1000, now);
+
+    const apiBase = (
+      process.env.PUBLIC_API_URL ||
+      process.env.RENDER_EXTERNAL_URL ||
+      CLIENT_URL
+    ).replace(/\/$/, '');
+    const verificationLink = `${apiBase}/api/students/verify?token=${encodeURIComponent(rawToken)}`;
+
+    try {
+      const emailResult = await sendRealEmail({
+        to: student.email,
+        subject: 'Verify your Nagika Student Portal account',
+        text: `Hello ${student.full_name}, verify your student account using this link: ${verificationLink}. This link expires in 30 minutes.`,
+        html: `<p>Hello ${student.full_name},</p><p>Verify your student account using the link below. It expires in 30 minutes.</p><p><a href="${verificationLink}">Verify Student Account</a></p>`,
+      });
+      if (!emailResult.sent) throw new Error(emailResult.error || 'Email provider could not send the message.');
+    } catch (error) {
+      if (previous) {
+        db.prepare(
+          `INSERT OR REPLACE INTO student_email_verifications
+            (user_id, token_hash, expires_at, created_at)
+           VALUES (?, ?, ?, ?)`
+        ).run(student.id, previous.token_hash, previous.expires_at, previous.created_at);
+      } else {
+        db.prepare('DELETE FROM student_email_verifications WHERE user_id = ?').run(student.id);
+      }
+      console.error('Student verification resend failed:', error);
+      return res.status(503).json({
+        error: 'We could not send the verification email. Please try again later.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: 'Verification email sent. Check your inbox and spam folder.',
+    });
   });
-
-  if (!updatedItem) {
-    return res.status(404).json({ error: 'Query not found.' });
-  }
-
-  saveQueriesSafe(updatedList);
-  return res.json({ query: updatedItem, queries: updatedList });
-});
-
-app.post('/api/analytics/event', (req, res) => {
-  res.status(200).json({ ok: true });
-});
-
   const distDir = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distDir)) {
     app.use(express.static(distDir));

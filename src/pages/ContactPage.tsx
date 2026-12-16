@@ -325,7 +325,7 @@ export function ContactPage() {
               <div className="flex items-center gap-3">
                 <Phone className="h-5 w-5 shrink-0 text-[#E6C76B]" />
                 <a href="tel:+919845610894" className="hover:text-[#E6C76B]">
-                  +91 98450 27108
+                  +91 98456 10894
                 </a>
               </div>
               <div className="flex items-center gap-3">

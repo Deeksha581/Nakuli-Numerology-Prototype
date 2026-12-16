@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   AlertTriangle,
+  Award,
   Bell,
+  BookOpen,
   Bot,
   CalendarCheck,
   CheckCircle2,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import type { GalleryMediaItem } from '../types';
+import { tracks, type LessonModule } from './StudentDashboardPage';
 
 function renderCell(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -59,6 +62,22 @@ export function AdminPage() {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.getAdminDashboard>> | null>(
     null
   );
+  const [students, setStudents] = useState<Awaited<ReturnType<typeof api.getAdminStudents>>['students']>([]);
+  const [studentSearch, setStudentSearch] = useState('');
+  const [courseContentOverrides, setCourseContentOverrides] = useState<Record<string, Partial<LessonModule>>>({});
+  const [contentCourse, setContentCourse] = useState(Object.keys(tracks)[0]);
+  const [contentModuleKey, setContentModuleKey] = useState(tracks[Object.keys(tracks)[0]].modules[0].id);
+  const [contentTitle, setContentTitle] = useState('');
+  const [contentLesson, setContentLesson] = useState('');
+  const [contentActivity, setContentActivity] = useState('');
+  const [contentSearch, setContentSearch] = useState('');
+  const [contentSaving, setContentSaving] = useState(false);
+  const [announcements, setAnnouncements] = useState<Awaited<ReturnType<typeof api.getAdminAnnouncements>>['announcements']>([]);
+  const [announcementTitle, setAnnouncementTitle] = useState('');
+  const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementSaving, setAnnouncementSaving] = useState(false);
+  const [certificateRequests, setCertificateRequests] = useState<Awaited<ReturnType<typeof api.getAdminCertificates>>['requests']>([]);
+  const [certificateReviewing, setCertificateReviewing] = useState<number | null>(null);
   const [reportFilter, setReportFilter] = useState<
     'ALL' | 'HOROSCOPE' | 'NUMEROLOGY' | 'KUNDALI' | 'NAKSHATRA'
   >('ALL');
@@ -139,8 +158,18 @@ export function AdminPage() {
       setData(res);
       setUnlocked(true);
 
-      await loadGallery(keyToUse);
-      await loadAdminZoomSessions(keyToUse);
+      const [studentResult, contentResult, announcementResult, certificateResult] = await Promise.all([
+        api.getAdminStudents(keyToUse),
+        api.getAdminStudentContent(keyToUse),
+        api.getAdminAnnouncements(keyToUse),
+        api.getAdminCertificates(keyToUse),
+        loadGallery(keyToUse),
+        loadAdminZoomSessions(keyToUse),
+      ]);
+      setStudents(studentResult.students || []);
+      setCourseContentOverrides(Object.fromEntries(contentResult.overrides.map((item) => [`${item.courseName}:${item.moduleKey}`, item.content])));
+      setAnnouncements(announcementResult.announcements || []);
+      setCertificateRequests(certificateResult.requests || []);
 
       if (res.settings) {
         setAdminEmail(res.settings.ADMIN_ALERT_EMAIL || '');
@@ -314,6 +343,7 @@ export function AdminPage() {
     if (visitors <= 0) return '0.0%';
     return `${((leads / visitors) * 100).toFixed(1)}%`;
   }, [data]);
+  const analytics = data?.analytics || { mode: 'local' as const, dailyTraffic: [], topPages: [] };
 
   const filteredReports = useMemo(() => {
     const list = data?.reports || [];
@@ -329,6 +359,105 @@ export function AdminPage() {
       return matchesType && matchesQuery;
     });
   }, [data, reportFilter, userSearch]);
+
+  const filteredStudents = useMemo(() => {
+    const query = studentSearch.trim().toLowerCase();
+    if (!query) return students;
+    return students.filter((student) =>
+      [student.fullName, student.email, student.phone || '', ...student.enrollments.map((course) => course.courseName)]
+        .some((value) => value.toLowerCase().includes(query))
+    );
+  }, [students, studentSearch]);
+
+  const lessonNames: Record<string, string> = {
+    'numerology-foundations': 'Numerology foundations',
+    'birth-number-life-path': 'Birth number & life path',
+    'personal-year-cycles': 'Personal year cycles',
+    'reading-practice': 'Reading practice',
+    'compound-numbers': 'Compound numbers',
+    'name-analysis-methods': 'Name analysis methods',
+    'timing-cycles': 'Timing & cycles',
+    'client-case-studies': 'Client case studies',
+    'chaldean-chart': 'Chaldean number chart',
+    'name-vibration': 'Name vibration calculation',
+    'compound-number-meanings': 'Compound number meanings',
+    'name-correction': 'Name correction workshop',
+    'planetary-numbers': 'Planetary number relationships',
+    'birth-date-reading': 'Birth date interpretation',
+    'number-remedies': 'Number remedies',
+    'integrated-readings': 'Integrated readings',
+    'build-lo-shu-grid': 'Build the Lo Shu grid',
+    'missing-repeated-numbers': 'Missing and repeated numbers',
+    'grid-arrows-patterns': 'Arrows and patterns',
+    'grid-reading-practice': 'Practical chart reading',
+  };
+
+  const selectedModule = tracks[contentCourse]?.modules.find((module) => module.id === contentModuleKey) || tracks[contentCourse]?.modules[0];
+  useEffect(() => {
+    if (!selectedModule) return;
+    const content = { ...selectedModule, ...courseContentOverrides[`${contentCourse}:${selectedModule.id}`] };
+    setContentTitle(content.title);
+    setContentLesson(content.lesson);
+    setContentActivity(content.activity);
+    setContentSearch(content.search);
+  }, [contentCourse, contentModuleKey, courseContentOverrides]);
+
+  const saveCourseContent = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!selectedModule) return;
+    setContentSaving(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const result = await api.saveAdminStudentContent(adminKey, contentCourse, selectedModule.id, {
+        title: contentTitle,
+        lesson: contentLesson,
+        activity: contentActivity,
+        search: contentSearch,
+      });
+      setCourseContentOverrides((current) => ({ ...current, [`${contentCourse}:${selectedModule.id}`]: result.content }));
+      setSuccessMsg('Course lesson content saved. Students will see the update when they refresh their portal.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save lesson content.');
+    } finally {
+      setContentSaving(false);
+    }
+  };
+
+  const publishAnnouncement = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAnnouncementSaving(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const result = await api.createAdminAnnouncement(adminKey, announcementTitle, announcementBody);
+      setAnnouncements((current) => [result.announcement, ...current]);
+      setAnnouncementTitle('');
+      setAnnouncementBody('');
+      setSuccessMsg('Announcement published to the student portal.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not publish announcement.');
+    } finally {
+      setAnnouncementSaving(false);
+    }
+  };
+
+  const reviewCertificate = async (id: number, status: 'APPROVED' | 'REJECTED') => {
+    setCertificateReviewing(id);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const result = await api.reviewAdminCertificate(adminKey, id, status);
+      setCertificateRequests((current) => current.map((item) => item.id === id
+        ? { ...item, status: result.status, certificateCode: result.certificateCode, reviewedAt: new Date().toISOString() }
+        : item));
+      setSuccessMsg(status === 'APPROVED' ? 'Certificate approved and issued.' : 'Certificate request declined.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review certificate request.');
+    } finally {
+      setCertificateReviewing(null);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
@@ -386,28 +515,34 @@ export function AdminPage() {
       ) : (
         data && (
           <div className="mt-10 space-y-10">
+            {analytics.mode !== 'live' && (
+              <div className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950">
+                <p className="text-sm font-bold">Local preview: no public visitor traffic is being counted</p>
+                <p className="mt-1 text-xs">This site is not hosted yet. Local visits, reloads, and previews are excluded. Public visitor numbers will start after the site is deployed to a public domain.</p>
+              </div>
+            )}
             {/* VISITOR & LEAD CONVERSION OVERVIEW */}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <div className="rounded-2xl border border-[#C59B27]/50 bg-white p-5 text-slate-900 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>People Visited (Unique Visitors)</span>
+                  <span>Public Site Visitors</span>
                   <Users className="h-4 w-4 text-[#8F6B12]" />
                 </div>
                 <div className="font-display mt-2 text-3xl font-bold text-slate-950">
                   {renderCell(data.stats.uniqueVisitors)}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">Distinct visitor sessions tracked</p>
+                <p className="mt-1 text-[11px] text-slate-500">Unique live visitor sessions only</p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-                  <span>Total Page Views</span>
+                  <span>Public Page Views</span>
                   <Sparkles className="h-4 w-4 text-[#8F6B12]" />
                 </div>
                 <div className="font-display mt-2 text-3xl font-bold text-slate-950">
                   {renderCell(data.stats.pageViews)}
                 </div>
-                <p className="mt-1 text-[11px] text-slate-500">All page visits across routes</p>
+                <p className="mt-1 text-[11px] text-slate-500">Local testing and admin visits excluded</p>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
@@ -437,7 +572,195 @@ export function AdminPage() {
                   {renderCell(data.stats.contentShares)}
                 </p>
               </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xs">
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
+                  <span>Registered Students</span>
+                  <Users className="h-4 w-4 text-[#8F6B12]" />
+                </div>
+                <div className="font-display mt-2 text-3xl font-bold text-slate-950">{renderCell(data.stats.totalStudents)}</div>
+                <p className="mt-1 text-[11px] text-slate-500">Student portal accounts</p>
+              </div>
             </div>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <Sparkles className="h-4 w-4" /> Website Analytics
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Traffic overview</h2>
+                <p className="mt-1 text-xs text-slate-500">{analytics.mode === 'live' ? 'Daily public page views and unique visitors for the last 7 days, plus the most viewed routes.' : 'Public traffic only. Local development and preview visits are not included.'}</p>
+              </div>
+              <div className="mt-5 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Daily visits</h3>
+                  {analytics.dailyTraffic.length === 0 ? (
+                    <p className="mt-3 rounded-xl bg-slate-50 p-4 text-xs text-slate-500">{analytics.mode === 'live' ? 'No public page views have been recorded yet.' : 'Public visitor analytics will begin after the site is hosted. Your local testing activity is excluded.'}</p>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {analytics.dailyTraffic.map((day) => {
+                        const maxViews = Math.max(1, ...analytics.dailyTraffic.map((item) => item.pageViews));
+                        return (
+                          <div key={day.day} className="grid grid-cols-[72px_1fr_100px] items-center gap-3 text-xs">
+                            <span className="text-slate-500">{new Date(`${day.day}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                            <div className="h-3 overflow-hidden rounded-full bg-slate-100" title={`${day.pageViews} page views`}>
+                              <div className="h-full rounded-full bg-[#C59B27]" style={{ width: `${Math.max(day.pageViews ? 4 : 0, (day.pageViews / maxViews) * 100)}%` }} />
+                            </div>
+                            <span className="text-right text-slate-600">{day.pageViews} views · {day.visitors} people</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">Most viewed pages</h3>
+                  {analytics.topPages.length === 0 ? (
+                    <p className="mt-3 text-xs text-slate-500">{analytics.mode === 'live' ? 'Popular pages will appear after public visitors browse the site.' : 'Public page rankings will appear after hosting.'}</p>
+                  ) : (
+                    <ol className="mt-3 space-y-2">
+                      {analytics.topPages.map((page) => (
+                        <li key={page.path} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                          <span className="truncate font-medium text-slate-700">{page.path || '/'}</span>
+                          <span className="shrink-0 font-bold text-[#8F6B12]">{page.views} views</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                    <Users className="h-4 w-4" /> Student Learning
+                  </div>
+                  <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Student accounts &amp; course progress</h2>
+                  <p className="mt-1 text-xs text-slate-500">{students.length} registered student{students.length === 1 ? '' : 's'} • progress is shown for each enrolled course</p>
+                </div>
+                <input
+                  type="search"
+                  value={studentSearch}
+                  onChange={(event) => setStudentSearch(event.target.value)}
+                  placeholder="Search students or courses..."
+                  aria-label="Search students or courses"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:w-72"
+                />
+              </div>
+              {filteredStudents.length === 0 ? (
+                <p className="mt-5 text-sm text-slate-500">{students.length ? 'No students match your search.' : 'No student accounts registered yet.'}</p>
+              ) : (
+                <div className="mt-5 space-y-4">
+                  {filteredStudents.map((student) => (
+                    <article key={student.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <h3 className="font-bold text-slate-950">{student.fullName}</h3>
+                          <p className="mt-1 text-xs text-slate-600">{student.email} · {student.phone || 'No phone provided'}</p>
+                          <p className="mt-1 text-[11px] text-slate-500">Registered {student.createdAt ? new Date(student.createdAt).toLocaleDateString() : '—'}</p>
+                        </div>
+                        <span className="rounded-full bg-slate-200 px-3 py-1 text-[11px] font-semibold text-slate-700">{student.enrollments.length} course{student.enrollments.length === 1 ? '' : 's'}</span>
+                      </div>
+                      {student.enrollments.length === 0 ? (
+                        <p className="mt-4 rounded-xl bg-white p-3 text-xs text-slate-500">No course enrollment recorded. Course of interest: {student.courseInterest || '—'}</p>
+                      ) : (
+                        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+                          {student.enrollments.map((course) => (
+                            <div key={course.courseName} className="rounded-xl border border-slate-200 bg-white p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h4 className="text-sm font-bold text-slate-900">{course.courseName}</h4>
+                                <span className="text-xs font-bold text-[#8F6B12]">{course.completedModules.length}/{course.totalModules} lessons · {course.progressPercent}%</span>
+                              </div>
+                              <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={course.progressPercent} aria-valuemin={0} aria-valuemax={100} aria-label={`${course.courseName} progress`}>
+                                <div className="h-full rounded-full bg-[#C59B27]" style={{ width: `${course.progressPercent}%` }} />
+                              </div>
+                              <p className="mt-2 text-[11px] text-slate-500">Enrolled {course.enrolledAt ? new Date(course.enrolledAt).toLocaleDateString() : '—'} · {course.amountInr > 0 ? `₹${course.amountInr.toLocaleString('en-IN')} recorded` : 'Legacy/demo enrollment'}</p>
+                              <p className="mt-2 text-xs leading-5 text-slate-600">
+                                {course.completedModules.length
+                                  ? `Completed: ${course.completedModules.map((module) => lessonNames[module.key] || module.key).join(', ')}`
+                                  : 'No lessons completed yet.'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <Bell className="h-4 w-4" /> Student Announcements
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Post an update for students</h2>
+                <p className="mt-1 text-xs text-slate-500">Share class dates, new study materials, Zoom reminders, or course news.</p>
+              </div>
+              <form className="mt-5 grid gap-4 lg:grid-cols-[.8fr_1.2fr_auto] lg:items-end" onSubmit={publishAnnouncement}>
+                <label className="block text-xs font-semibold text-slate-700">Announcement title
+                  <input required minLength={3} maxLength={120} value={announcementTitle} onChange={(event) => setAnnouncementTitle(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="e.g. Saturday class reminder" />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">Message
+                  <textarea required minLength={3} maxLength={3000} rows={2} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="Write the update students should see..." />
+                </label>
+                <button type="submit" disabled={announcementSaving} className="rounded-xl bg-[#C59B27] px-5 py-3 text-sm font-bold text-slate-950 hover:bg-[#E6C76B] disabled:opacity-60">{announcementSaving ? 'Publishing…' : 'Publish update'}</button>
+              </form>
+              {announcements.length > 0 && <div className="mt-5 space-y-2">{announcements.slice(0, 5).map((announcement) => <article key={announcement.id} className="rounded-xl bg-slate-50 p-3"><div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">{announcement.title}</h3><time className="text-[11px] text-slate-500">{new Date(announcement.createdAt).toLocaleString()}</time></div><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">{announcement.body}</p></article>)}</div>}
+            </section>
+
+            <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <Award className="h-4 w-4" /> Certificate Review
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Student certificate requests</h2>
+                <p className="mt-1 text-xs text-slate-500">Approve completed course work to issue a certificate number, or decline a request for follow-up.</p>
+              </div>
+              {certificateRequests.length === 0 ? <p className="mt-5 text-sm text-slate-500">No certificate requests yet.</p> : <div className="mt-5 space-y-3">{certificateRequests.map((request) => <article key={request.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4"><div><h3 className="text-sm font-bold text-slate-950">{request.studentName} · {request.courseName}</h3><p className="mt-1 text-xs text-slate-600">{request.email} · Requested {new Date(request.requestedAt).toLocaleDateString()}</p>{request.certificateCode && <p className="mt-1 text-xs font-semibold text-emerald-700">Certificate ID: {request.certificateCode}</p>}</div><div className="flex items-center gap-2"><span className={`rounded-full px-3 py-1 text-[11px] font-bold ${request.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : request.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{request.status}</span>{request.status === 'PENDING' && <><button type="button" disabled={certificateReviewing !== null} onClick={() => void reviewCertificate(request.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{certificateReviewing === request.id ? 'Saving…' : 'Approve & issue'}</button><button type="button" disabled={certificateReviewing !== null} onClick={() => void reviewCertificate(request.id, 'REJECTED')} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Decline</button></>}</div></article>)}</div>}
+            </section>
+
+            <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <BookOpen className="h-4 w-4" /> Learning Content Manager
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Edit student course lessons</h2>
+                <p className="mt-1 text-xs text-slate-500">Choose a course and module to update its lesson, practice activity, title, or YouTube search topic.</p>
+              </div>
+              <form className="mt-5 space-y-4" onSubmit={saveCourseContent}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-xs font-semibold text-slate-700">Course
+                    <select value={contentCourse} onChange={(event) => { const next = event.target.value; setContentCourse(next); setContentModuleKey(tracks[next].modules[0].id); }} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+                      {Object.keys(tracks).map((name) => <option key={name} value={name}>{name}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold text-slate-700">Module
+                    <select value={selectedModule?.id || ''} onChange={(event) => setContentModuleKey(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">
+                      {tracks[contentCourse].modules.map((module) => <option key={module.id} value={module.id}>{module.title}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-xs font-semibold text-slate-700">Lesson title
+                  <input required maxLength={240} value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">Study material / lesson notes
+                  <textarea required rows={4} maxLength={3000} value={contentLesson} onChange={(event) => setContentLesson(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">Practice activity
+                  <textarea required rows={2} maxLength={3000} value={contentActivity} onChange={(event) => setContentActivity(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="block text-xs font-semibold text-slate-700">YouTube search topic
+                  <input required maxLength={240} value={contentSearch} onChange={(event) => setContentSearch(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <button type="submit" disabled={contentSaving} className="rounded-xl bg-[#C59B27] px-5 py-3 text-sm font-bold text-slate-950 hover:bg-[#E6C76B] disabled:opacity-60">
+                  {contentSaving ? 'Saving lesson…' : 'Save lesson for students'}
+                </button>
+              </form>
+            </section>
 
             {/* LIVE ALERT BANNER FOR USER PROBLEMS / NEW ENQUIRIES */}
             {(newEnquiries.length > 0 || userQuestions.length > 0) && (

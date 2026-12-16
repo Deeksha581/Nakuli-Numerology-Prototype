@@ -1,31 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-function registerAdminAndVisitorRoutes(app, getDb) {
+function registerAdminAndVisitorRoutes(app) {
   const VISITOR_QUERIES_PATH = path.join(process.cwd(), 'server', 'visitor-queries.json');
 
-  const VALID_KEYS = new Set(
-    [
-      process.env.ADMIN_KEY,
-      process.env.ADMIN_DASHBOARD_PASSKEY,
-      'nakuli-admin-2026',
-      'nakuli5-admin-2026',
-    ]
-      .filter(Boolean)
-      .map((k) => String(k).trim())
-  );
-
-  const defaultQueries = [
-    {
-      id: 'q-home-1',
-      author: 'Ananya R.',
-      topic: "Women's 50% Offer",
-      comment: 'How does admin verification work for the Women 50% offer on compatibility packages?',
-      createdAt: 'Recently',
-      adminReply: "Select Female and check the Women's 50% Offer option during verification.",
-      repliedAt: 'Admin',
-    },
-  ];
+  const defaultQueries = [];
+  const sampleQueryIds = new Set(['q-home-1', 'q-home-2']);
 
   function loadQueriesSafe() {
     try {
@@ -39,10 +19,10 @@ function registerAdminAndVisitorRoutes(app, getDb) {
       }
       const raw = fs.readFileSync(VISITOR_QUERIES_PATH, 'utf8');
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [...defaultQueries];
+      return Array.isArray(parsed) ? parsed.filter((item) => !sampleQueryIds.has(item.id)) : [];
     } catch (err) {
       console.error('Visitor queries load error:', err);
-      return [...defaultQueries];
+      return [];
     }
   }
 
@@ -53,79 +33,6 @@ function registerAdminAndVisitorRoutes(app, getDb) {
       console.error('Visitor queries save error:', err);
     }
   }
-
-  function safeCount(db, sql) {
-    try {
-      return db.prepare(sql).get()?.count || 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  function safeRows(db, sql) {
-    try {
-      return db.prepare(sql).all();
-    } catch {
-      return [];
-    }
-  }
-
-  // Admin dashboard route (registered first so it never 404s)
-  app.get('/api/admin/dashboard', (req, res) => {
-    const provided = String(
-      req.headers['x-admin-key'] || req.headers['x-admin-passkey'] || req.query.key || ''
-    ).trim();
-
-    if (!VALID_KEYS.has(provided)) {
-      return res.status(401).json({ error: 'Invalid admin access key.' });
-    }
-
-    const db = typeof getDb === 'function' ? getDb() : null;
-
-    return res.json({
-      stats: {
-        totalEnquiries: db ? safeCount(db, 'SELECT COUNT(*) AS count FROM enquiries') : 0,
-        totalBookings: db ? safeCount(db, 'SELECT COUNT(*) AS count FROM bookings') : 0,
-        paidBookings: db
-          ? safeCount(db, "SELECT COUNT(*) AS count FROM bookings WHERE payment_status = 'PAID'")
-          : 0,
-        notificationsSent: db ? safeCount(db, 'SELECT COUNT(*) AS count FROM notification_logs') : 0,
-        chatInteractions: db ? safeCount(db, 'SELECT COUNT(*) AS count FROM chat_sessions') : 0,
-        pageViews: db
-          ? safeCount(db, "SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view'")
-          : 0,
-        uniqueVisitors: db
-          ? safeCount(
-              db,
-              "SELECT COUNT(DISTINCT COALESCE(NULLIF(visitor_key, ''), id)) AS count FROM site_events WHERE event_type = 'page_view'"
-            )
-          : 0,
-        contentShares: db
-          ? safeCount(db, "SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'share'")
-          : 0,
-        contentLikes: db
-          ? safeCount(db, "SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'like'")
-          : 0,
-      },
-      enquiries: db ? safeRows(db, 'SELECT * FROM enquiries ORDER BY id DESC LIMIT 100') : [],
-      bookings: db ? safeRows(db, 'SELECT * FROM bookings ORDER BY id DESC LIMIT 100') : [],
-      notifications: db
-        ? safeRows(db, 'SELECT * FROM notification_logs ORDER BY id DESC LIMIT 100')
-        : [],
-      chatSessions: db ? safeRows(db, 'SELECT * FROM chat_sessions ORDER BY id DESC LIMIT 100') : [],
-      reports: db ? safeRows(db, 'SELECT * FROM user_reports ORDER BY id DESC LIMIT 100') : [],
-      settings: {
-        ADMIN_ALERT_EMAIL: process.env.EMAIL_USER || '',
-        ADMIN_ALERT_PHONE: '',
-        SMTP_HOST: 'smtp.gmail.com',
-        SMTP_PORT: '587',
-        SMTP_USER: process.env.EMAIL_USER || '',
-        SMTP_PASS: process.env.EMAIL_APP_PASSWORD || '',
-        SMTP_FROM: process.env.EMAIL_USER || '',
-        WHATSAPP_NUMBER: '919845610894',
-      },
-    });
-  });
 
   // Visitor Queries routes
   app.get('/api/visitor-queries', (_req, res) => {

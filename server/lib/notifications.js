@@ -10,6 +10,12 @@ export function getSystemSettings() {
   for (const r of rows) {
     map[r.key] = r.value;
   }
+  const envSmtpUser = process.env.SMTP_USER || process.env.EMAIL_USER;
+  const envSmtpPass = process.env.SMTP_PASS || process.env.EMAIL_APP_PASSWORD;
+  const envSmtpFrom = process.env.SMTP_FROM || process.env.EMAIL_FROM || process.env.EMAIL_USER;
+  if (envSmtpUser) map.SMTP_USER = envSmtpUser;
+  if (envSmtpPass) map.SMTP_PASS = envSmtpPass;
+  if (envSmtpFrom) map.SMTP_FROM = envSmtpFrom;
   return map;
 }
 
@@ -37,6 +43,41 @@ export async function sendRealEmail({ to, subject, text, html }) {
   const user = (settings.SMTP_USER || '').trim();
   const pass = (settings.SMTP_PASS || '').replace(/\s+/g, '');
   const from = settings.SMTP_FROM || `Nagaika Numerology <${user || BRAND_PROFILE.email}>`;
+  const resendApiKey = process.env.RESEND_API_KEY;
+
+  if (resendApiKey) {
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || settings.RESEND_FROM || from,
+          to: [to],
+          subject,
+          text,
+          html,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return {
+          sent: false,
+          mode: 'LIVE_FAILED',
+          error: result.message || 'Email provider rejected the message.',
+        };
+      }
+      return { sent: true, mode: 'LIVE_RESEND', id: result.id };
+    } catch (error) {
+      return {
+        sent: false,
+        mode: 'LIVE_FAILED',
+        error: error instanceof Error ? error.message : 'Email provider request failed.',
+      };
+    }
+  }
 
   if (!user || !pass) {
     return {
@@ -276,12 +317,12 @@ export async function dispatchAdminNotifications({
     clientEmailResult = await sendRealEmail({
       to: clientEmail,
       subject: `Confirmation: ${subject} - Nagaika, Nakuli, Nakshatra Numerology`,
-      text: `Hello ${clientName || 'Valued Client'},\n\nThank you for reaching out to Nagaika, Nakuli, Nakshatra Numerology (numerologybangalore.in).\n\n${summary}\n\nOur specialized numerology consultant will connect with you at your designated slot.\n\nWarm regards,\nNagaika, Nakuli, Nakshatra Numerology Desk\nPhone: +91 98450 27108\nEmail: contact@numerologybangalore.in`,
+      text: `Hello ${clientName || 'Valued Client'},\n\nThank you for reaching out to Nagaika, Nakuli, Nakshatra Numerology (numerologybangalore.in).\n\n${summary}\n\nOur numerology consultant will connect with you at your designated slot.\n\nWarm regards,\nNagaika, Nakuli, Nakshatra Numerology Desk\nPhone: +91 98456 10894\nEmail: contact@numerologybangalore.in`,
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #E2E8F0; border-radius: 16px; background: #FAF8F5; color: #0F172A;">
           <div style="text-align: center; border-bottom: 2px solid #C59B27; padding-bottom: 16px; margin-bottom: 20px;">
             <h2 style="margin: 0; color: #0F172A; font-family: Georgia, serif;">Nagaika, Nakuli, Nakshatra Numerology</h2>
-            <p style="margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #8F6B12;">Your Trusted Financial Guidance Partner • numerologybangalore.in</p>
+            <p style="margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: #8F6B12;">Numerology Learning &amp; Consultation • numerologybangalore.in</p>
           </div>
           <p style="font-size: 15px;">Dear <strong>${clientName || 'Seeker'}</strong>,</p>
           <p style="font-size: 14px; line-height: 1.6; color: #334155;">We have received your booking and details:</p>
@@ -292,7 +333,7 @@ export async function dispatchAdminNotifications({
           <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #CBD5E1; font-size: 12px; color: #64748B;">
             <strong>Nagaika, Nakuli, Nakshatra Numerology Bengaluru Studio</strong><br />
             P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005<br />
-            Direct Helpline: +91 98450 27108 | Email: contact@numerologybangalore.in
+            Direct Helpline: +91 98456 10894 | Email: contact@numerologybangalore.in
           </div>
         </div>
       `,
