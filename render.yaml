@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     branch: codex/neon-cloudinary-free
-    buildCommand: npm ci && npm run build
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_VERSION
