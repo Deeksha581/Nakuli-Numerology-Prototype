@@ -24,6 +24,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { NumerologyPricingSection } from '../components/NumerologyPricingSection';
+import GenZPricingSection from '../components/GenZPricingSection';
 import { useLanguage } from '../i18n/LanguageContext';
 import { api } from '../api/client';
 import { KUNDALI_CALCULATOR, NUMEROLOGY_CALCULATORS } from '../data/numerologyCalculators';
@@ -619,6 +620,7 @@ export function HomePage() {
       </section>
 
       <NumerologyPricingSection />
+      <GenZPricingSection />
 
       {/* QUICK LIFE PATH CALCULATOR */}
       <section className="mx-auto max-w-7xl px-5 py-16 md:px-8">
