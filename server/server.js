@@ -3,7 +3,7 @@ import { createApp } from './app.js';
 import { getDb } from './db.js';
 const PORT = Number(process.env.PORT) || 3001;
 
-getDb();
+await getDb().ready;
 const app = createApp();
 
 app.listen(PORT, () => {

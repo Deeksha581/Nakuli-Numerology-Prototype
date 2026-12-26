@@ -1,45 +1,27 @@
-import fs from 'node:fs';
-import path from 'node:path';
+import { getDb } from './db.js';
+
+function toVisitorQuery(row) {
+  return {
+    id: row.id,
+    author: row.author,
+    topic: row.topic,
+    comment: row.comment,
+    createdAt: row.created_at,
+    ...(row.admin_reply
+      ? { adminReply: row.admin_reply, repliedAt: row.replied_at }
+      : {}),
+  };
+}
 
 function registerAdminAndVisitorRoutes(app) {
-  const VISITOR_QUERIES_PATH = path.join(process.cwd(), 'server', 'visitor-queries.json');
-
-  const defaultQueries = [];
-  const sampleQueryIds = new Set(['q-home-1', 'q-home-2']);
-
-  function loadQueriesSafe() {
-    try {
-      const dir = path.dirname(VISITOR_QUERIES_PATH);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      if (!fs.existsSync(VISITOR_QUERIES_PATH)) {
-        fs.writeFileSync(VISITOR_QUERIES_PATH, JSON.stringify(defaultQueries, null, 2), 'utf8');
-        return [...defaultQueries];
-      }
-      const raw = fs.readFileSync(VISITOR_QUERIES_PATH, 'utf8');
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((item) => !sampleQueryIds.has(item.id)) : [];
-    } catch (err) {
-      console.error('Visitor queries load error:', err);
-      return [];
-    }
-  }
-
-  function saveQueriesSafe(list) {
-    try {
-      fs.writeFileSync(VISITOR_QUERIES_PATH, JSON.stringify(list, null, 2), 'utf8');
-    } catch (err) {
-      console.error('Visitor queries save error:', err);
-    }
-  }
-
-  // Visitor Queries routes
-  app.get('/api/visitor-queries', (_req, res) => {
-    return res.json({ queries: loadQueriesSafe() });
+  app.get('/api/visitor-queries', async (_req, res) => {
+    const rows = await getDb()
+      .prepare('SELECT * FROM visitor_queries ORDER BY id DESC')
+      .all();
+    return res.json({ queries: rows.map(toVisitorQuery) });
   });
 
-  app.post('/api/visitor-queries', (req, res) => {
+  app.post('/api/visitor-queries', async (req, res) => {
     const { id, author, topic, comment, createdAt } = req.body || {};
     const cleanComment = String(comment || '').trim();
     if (!cleanComment) {
@@ -54,35 +36,49 @@ function registerAdminAndVisitorRoutes(app) {
       createdAt: String(createdAt || 'Just now'),
     };
 
-    const updated = [entry, ...loadQueriesSafe()];
-    saveQueriesSafe(updated);
-    return res.status(201).json({ query: entry, queries: updated });
+    const saved = await getDb()
+      .prepare(`
+        INSERT INTO visitor_queries (id, author, topic, comment, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (id) DO NOTHING
+      `)
+      .run(entry.id, entry.author, entry.topic, entry.comment, entry.createdAt);
+    if (saved.changes === 0) {
+      return res.status(409).json({ error: 'This visitor query already exists.' });
+    }
+
+    const rows = await getDb()
+      .prepare('SELECT * FROM visitor_queries ORDER BY id DESC')
+      .all();
+    return res.status(201).json({ query: entry, queries: rows.map(toVisitorQuery) });
   });
 
-  app.patch('/api/visitor-queries/:id/reply', (req, res) => {
+  app.patch('/api/visitor-queries/:id/reply', async (req, res) => {
     const replyText = String(req.body?.adminReply || '').trim();
     if (!replyText) {
       return res.status(400).json({ error: 'Reply text is required.' });
     }
 
-    const current = loadQueriesSafe();
-    let updatedItem = null;
-    const updatedList = current.map((item) => {
-      if (item.id === req.params.id) {
-        updatedItem = { ...item, adminReply: replyText, repliedAt: 'Admin' };
-        return updatedItem;
-      }
-      return item;
-    });
-
-    if (!updatedItem) {
+    const update = await getDb()
+      .prepare(`
+        UPDATE visitor_queries
+        SET admin_reply = ?, replied_at = 'Admin'
+        WHERE id = ?
+      `)
+      .run(replyText, req.params.id);
+    if (update.changes === 0) {
       return res.status(404).json({ error: 'Query not found.' });
     }
 
-    saveQueriesSafe(updatedList);
-    return res.json({ query: updatedItem, queries: updatedList });
-  });
+    const row = await getDb()
+      .prepare('SELECT * FROM visitor_queries WHERE id = ?')
+      .get(req.params.id);
+    const rows = await getDb()
+      .prepare('SELECT * FROM visitor_queries ORDER BY id DESC')
+      .all();
 
+    return res.json({ query: toVisitorQuery(row), queries: rows.map(toVisitorQuery) });
+  });
 }
 
 export { registerAdminAndVisitorRoutes };

@@ -2,9 +2,9 @@ import nodemailer from 'nodemailer';
 import { BRAND_PROFILE } from '../data/catalog.js';
 import { getDb } from '../db.js';
 
-export function getSystemSettings() {
+export async function getSystemSettings() {
   const db = getDb();
-  const rows = db.prepare('SELECT key, value FROM system_settings').all();
+  const rows = (await db.prepare('SELECT key, value FROM system_settings').all());
   const map = {};
   for (const r of rows) {
     map[r.key] = r.value;
@@ -18,7 +18,7 @@ export function getSystemSettings() {
   return map;
 }
 
-export function updateSystemSettings(newSettings) {
+export async function updateSystemSettings(newSettings) {
   const db = getDb();
   const now = new Date().toISOString();
   const stmt = db.prepare(`
@@ -28,12 +28,12 @@ export function updateSystemSettings(newSettings) {
   `);
 
   for (const [key, value] of Object.entries(newSettings)) {
-    stmt.run(key, String(value ?? ''), now);
+    await stmt.run(key, String(value ?? ''), now);
   }
 }
 
 export async function sendRealEmail({ to, subject, text, html }) {
-  const settings = getSystemSettings();
+  const settings = (await getSystemSettings());
   const host = settings.SMTP_HOST || 'smtp.gmail.com';
   const port = Number(settings.SMTP_PORT) || 587;
   const user = (settings.SMTP_USER || '').trim();
@@ -131,7 +131,7 @@ export async function dispatchAdminNotifications({
 }) {
   const db = getDb();
   const now = new Date().toISOString();
-  const settings = getSystemSettings();
+  const settings = (await getSystemSettings());
   const adminEmail = settings.ADMIN_ALERT_EMAIL || BRAND_PROFILE.email;
 
   // 1. Send Email to Admin
@@ -153,7 +153,7 @@ export async function dispatchAdminNotifications({
   });
 
   // Log admin email
-  db.prepare(`
+  (await db.prepare(`
     INSERT INTO notification_logs (channel, recipient, subject, body, related_type, related_id, status, delivery_mode, error_message, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -167,7 +167,7 @@ export async function dispatchAdminNotifications({
     adminEmailResult.mode,
     adminEmailResult.error || null,
     now
-  );
+  ));
 
   // 2. If client email provided, also send direct booking/enquiry receipt to Client Gmail!
   let clientEmailResult = { sent: false, mode: 'SKIPPED' };
@@ -197,7 +197,7 @@ export async function dispatchAdminNotifications({
       `,
     });
 
-    db.prepare(`
+    (await db.prepare(`
       INSERT INTO notification_logs (channel, recipient, subject, body, related_type, related_id, status, delivery_mode, error_message, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
@@ -211,7 +211,7 @@ export async function dispatchAdminNotifications({
       clientEmailResult.mode,
       clientEmailResult.error || null,
       now
-    );
+    ));
   }
 
   return {

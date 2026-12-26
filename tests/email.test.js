@@ -71,21 +71,21 @@ test('SMTP email delivery sends a message and reports rejected credentials', asy
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  t.after(() => {
+  t.after(async () => {
     server.close();
-    resetDbForTests();
+    await resetDbForTests();
   });
 
   const address = server.address();
   assert.ok(address && typeof address === 'object');
-  updateSystemSettings({
+  (await updateSystemSettings({
     SMTP_HOST: '127.0.0.1',
     SMTP_PORT: String(address.port),
     SMTP_USER: 'sender@example.test',
     SMTP_PASS: 'test-password',
     SMTP_FROM: 'Test Sender <sender@example.test>',
     SMTP_SECURE: 'false',
-  });
+  }));
 
   const delivered = await sendRealEmail({
     to: 'recipient@example.test',

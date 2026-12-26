@@ -17,9 +17,9 @@ test('API endpoints and booking workflow', async (t) => {
     return slots.find((slot) => slot.available && !excluded.includes(`${slot.date}|${slot.time}`));
   };
 
-  t.after(() => {
+  t.after(async () => {
     server.close();
-    resetDbForTests();
+    await resetDbForTests();
   });
 
   await t.test('GET /api/health returns ok status', async () => {
@@ -35,6 +35,35 @@ test('API endpoints and booking workflow', async (t) => {
     const data = await res.json();
     assert.equal(res.status, 200);
     assert.equal(data.services.length, 12);
+  });
+
+  await t.test('visitor queries are stored in the database and can be replied to', async () => {
+    const id = `q-${crypto.randomUUID()}`;
+    const created = await fetch(`${baseUrl}/api/visitor-queries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        author: 'Test Visitor',
+        topic: 'Deployment',
+        comment: 'How do I deploy?',
+      }),
+    });
+    const createdData = await created.json();
+    assert.equal(created.status, 201);
+    assert.equal(createdData.query.id, id);
+
+    const replied = await fetch(`${baseUrl}/api/visitor-queries/${id}/reply`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminReply: 'Check your deployment dashboard.' }),
+    });
+    const repliedData = await replied.json();
+    assert.equal(replied.status, 200);
+    assert.equal(repliedData.query.adminReply, 'Check your deployment dashboard.');
+
+    const listed = await fetch(`${baseUrl}/api/visitor-queries`).then((response) => response.json());
+    assert.equal(listed.queries.find((query) => query.id === id).adminReply, 'Check your deployment dashboard.');
   });
 
   await t.test('customer wallet is role-protected and wallet bookings are idempotent', async () => {
@@ -88,8 +117,8 @@ test('API endpoints and booking workflow', async (t) => {
     });
     assert.equal(insufficient.status, 402);
 
-    getDb().prepare('UPDATE wallet_accounts SET balance_paise = 10000000 WHERE user_id = ?')
-      .run(registered.customer.id);
+    (await getDb().prepare('UPDATE wallet_accounts SET balance_paise = 10000000 WHERE user_id = ?')
+      .run(registered.customer.id));
     const first = await fetch(`${baseUrl}/api/customers/wallet/book`, {
       method: 'POST',
       headers,
@@ -291,7 +320,7 @@ test('API endpoints and booking workflow', async (t) => {
     const data = await response.json();
     assert.equal(response.status, 201);
     assert.equal(data.booking.paymentStatus, 'AWAITING_PAYMENT');
-    const pending = getDb().prepare('SELECT * FROM bookings WHERE id = ?').get(data.booking.id);
+    const pending = (await getDb().prepare('SELECT * FROM bookings WHERE id = ?').get(data.booking.id));
     assert.equal(pending.appointment_status, 'PENDING_PAYMENT');
     assert.equal(pending.payment_gateway, 'manual');
 
@@ -365,8 +394,8 @@ test('API endpoints and booking workflow', async (t) => {
     assert.equal(requestResponse.status, 201);
     assert.equal(request.status, 'PENDING');
     assert.equal(
-      getDb().prepare('SELECT COUNT(*) AS count FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
-        .get(registration.student.id, 'Advanced Numerology').count,
+      (await getDb().prepare('SELECT COUNT(*) AS count FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
+        .get(registration.student.id, 'Advanced Numerology')).count,
       0,
     );
 
@@ -378,8 +407,8 @@ test('API endpoints and booking workflow', async (t) => {
     });
     assert.equal(approval.status, 200);
     assert.equal(
-      getDb().prepare('SELECT COUNT(*) AS count FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
-        .get(registration.student.id, 'Advanced Numerology').count,
+      (await getDb().prepare('SELECT COUNT(*) AS count FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
+        .get(registration.student.id, 'Advanced Numerology')).count,
       1,
     );
   });
@@ -414,8 +443,8 @@ test('API endpoints and booking workflow', async (t) => {
       body: JSON.stringify({ status: 'APPROVED' }),
     });
     assert.equal(approval.status, 200);
-    const accessCode = getDb().prepare('SELECT access_token FROM media_membership_requests WHERE id = ?')
-      .get(request.id).access_token;
+    const accessCode = (await getDb().prepare('SELECT access_token FROM media_membership_requests WHERE id = ?')
+      .get(request.id)).access_token;
     const verified = await fetch(`${baseUrl}/api/media/member-pass/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

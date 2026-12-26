@@ -32,13 +32,13 @@ export function getDueReminderWindow(minutesUntil) {
 
 export async function sendDueBookingReminders(now = Date.now()) {
   const db = getDb();
-  const bookings = db.prepare(`
+  const bookings = (await db.prepare(`
     SELECT id, reference_code, full_name, email, phone, service_title, slot_date, slot_time
     FROM bookings
     WHERE appointment_status = 'CONFIRMED'
     ORDER BY slot_date, slot_time
     LIMIT 500
-  `).all();
+  `).all());
 
   for (const booking of bookings) {
     const startsAt = getAppointmentTimestamp(booking.slot_date, booking.slot_time);
@@ -48,18 +48,18 @@ export async function sendDueBookingReminders(now = Date.now()) {
     if (!window) continue;
 
     const scheduleKey = `${booking.slot_date}|${booking.slot_time}`;
-    const reminder = db.prepare(`
+    const reminder = (await db.prepare(`
       SELECT status FROM booking_reminders
       WHERE booking_id = ? AND reminder_type = ? AND schedule_key = ?
-    `).get(booking.id, window.type, scheduleKey);
+    `).get(booking.id, window.type, scheduleKey));
     if (reminder?.status === 'DELIVERED' || reminder?.status === 'FAILED') continue;
 
     const nowIso = new Date(now).toISOString();
-    db.prepare(`
+    (await db.prepare(`
       INSERT OR IGNORE INTO booking_reminders
         (booking_id, reminder_type, schedule_key, delivery_mode, status, created_at)
       VALUES (?, ?, ?, 'PENDING', 'PENDING', ?)
-    `).run(booking.id, window.type, scheduleKey, nowIso);
+    `).run(booking.id, window.type, scheduleKey, nowIso));
 
     const result = await dispatchBookingNotice({
       booking,
@@ -69,7 +69,7 @@ export async function sendDueBookingReminders(now = Date.now()) {
     const delivered = result.some((channel) => channel.sent);
     const deliveryMode = result.map((channel) => channel.mode).join(',');
     const errors = result.filter((channel) => channel.error).map((channel) => channel.error).join('; ');
-    db.prepare(`
+    (await db.prepare(`
       UPDATE booking_reminders SET status = ?, delivery_mode = ?, error_message = ?
       WHERE booking_id = ? AND reminder_type = ? AND schedule_key = ?
     `).run(
@@ -79,6 +79,6 @@ export async function sendDueBookingReminders(now = Date.now()) {
       booking.id,
       window.type,
       scheduleKey,
-    );
+    ));
   }
 }

@@ -1,19 +1,31 @@
-# Production deployment
+# Free deployment
 
-The Render blueprint is intentionally configured to require `DB_PATH`: the SQLite database must not be written to Render's ephemeral service filesystem.
+The free deployment uses a Render Free web service, Neon Free PostgreSQL, and Cloudinary Free for gallery uploads. Check each provider's current limits before launch:
 
-Before deploying:
+- [Render pricing](https://render.com/pricing)
+- [Neon pricing](https://neon.com/pricing)
+- [Cloudinary pricing](https://cloudinary.com/pricing)
 
-1. Use a Render service plan that supports a persistent disk, attach a disk mounted at `/var/data`, and set `DB_PATH` to `/var/data/numerology.db`. The app will refuse to start in production without an absolute database path. An absolute path alone does not make storage persistent; verify that it is on the attached disk.
-2. Keep the generated `ADMIN_KEY` and `SESSION_SECRET` values private and distinct. Do not copy local `.env` values into production.
-3. Payments use the QR image at `public/payment-qr.jpeg`. Paid bookings remain pending until an Admin verifies the UPI receipt and confirms payment. Student course requests and YouTube membership requests also require manual review. Confirm course prices before asking customers to pay; draft prices must not be treated as final.
-4. `ADMIN_ALERT_EMAIL` and the Gmail SMTP sender default to `info@nakshatranumerology.in`. Enable 2-Step Verification for the Google account, generate an App Password, and enter it as `SMTP_PASS` in Admin Settings (or a hosting secret); do not use the normal account password or commit the app password. Use **Send Test Email** to verify delivery. Without `SMTP_PASS`, email is not sent and notifications are marked failed or simulated. SMS alerts and OTP verification are disabled.
-5. Configure a persistent-disk backup policy and test restoring a backup before accepting customer bookings.
+## Create the Neon database
 
-Appointment reminders run in the API process every five minutes. Use an always-on single service instance; a sleeping service can delay reminders. If you later add multiple instances, move reminder dispatch to a shared job queue/worker with distributed locking to avoid duplicate sends.
+1. Create a Neon project on its Free plan.
+2. Copy the PostgreSQL connection string from the Neon dashboard. Keep its SSL settings.
+3. Add it to the Render service as `DATABASE_URL`. Do not commit it or place it in frontend variables.
 
-Wallet recharges are disabled while manual payment review is in use. Existing wallet balances remain available.
+## Create Cloudinary storage
 
-The current Render blueprint uses a free plan and does not provision persistent storage. It is not production-ready for booking data until a persistent disk and an appropriate paid service plan are configured.
+1. Create a Cloudinary account on its Free plan.
+2. Copy the account's `CLOUDINARY_URL`.
+3. Add it to the Render service as `CLOUDINARY_URL`. Treat it as a secret.
 
-Run `npm test`, `npm run typecheck`, and `npm run build` before deploying.
+## Create the separate Render service
+
+1. Push the `codex/neon-cloudinary-free` branch to GitHub.
+2. In Render, select **New → Blueprint**, connect `Deeksha581/Nakuli-Numerology-Prototype`, and choose that branch.
+3. Render reads `render.yaml`; verify the new service is named `nakuli-numerology-free` and uses the Free plan.
+4. Add `DATABASE_URL` and `CLOUDINARY_URL` when Render prompts for the unsynced variables. Keep the generated `ADMIN_KEY` and `SESSION_SECRET` private.
+5. Deploy, then verify `/api/health` on the new service URL.
+
+This creates a fresh database; it does not copy records from the existing Render service or local SQLite database. The existing service remains on its current branch.
+
+Free services can sleep or scale to zero, and provider quotas apply. This setup is for a low-traffic demo, not a guarantee of always-on availability or backup. Configure email separately if live email delivery is needed. Run `npm test`, `npm run typecheck`, and `npm run build` before deploying.

@@ -2,18 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE } from '../shared/pricing.js';
+import { createPostgresDatabase, translatePostgresSchema } from './postgres.js';
 
 let dbInstance = null;
 
-export function getDb() {
-  if (dbInstance) return dbInstance;
-
-  const dbPath = process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'numerology.db');
-  if (dbPath !== ':memory:') {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  }
-
-  const db = new DatabaseSync(dbPath);
+function initializeSqliteDatabase(db) {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
 
@@ -110,6 +103,16 @@ export function getDb() {
       selected_slot TEXT,
       question TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS visitor_queries (
+      id TEXT PRIMARY KEY,
+      author TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      admin_reply TEXT,
+      replied_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS site_events (
@@ -610,13 +613,61 @@ export function getDb() {
     )
   `).run();
 
-  dbInstance = db;
   return db;
 }
 
-export function resetDbForTests() {
+async function initializePostgresDatabase(database) {
+  const schemaDb = initializeSqliteDatabase(new DatabaseSync(':memory:'));
+  try {
+    const statements = schemaDb.prepare(`
+      SELECT sql
+      FROM sqlite_master
+      WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'
+      ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid
+    `).all();
+    for (const { sql } of statements) {
+      await database.pool.query(translatePostgresSchema(sql));
+    }
+
+    const settings = schemaDb.prepare('SELECT key, value, updated_at FROM system_settings').all();
+    for (const setting of settings) {
+      await database.pool.query(
+        `INSERT INTO system_settings (key, value, updated_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (key) DO NOTHING`,
+        [setting.key, setting.value, setting.updated_at]
+      );
+    }
+  } finally {
+    schemaDb.close();
+  }
+}
+
+export function getDb() {
+  if (dbInstance) return dbInstance;
+
+  if (process.env.DATABASE_URL) {
+    const database = createPostgresDatabase(process.env.DATABASE_URL);
+    dbInstance = database;
+    database.ready = initializePostgresDatabase(database).catch(async (error) => {
+      dbInstance = null;
+      await database.close();
+      throw error;
+    });
+    return database;
+  }
+
+  const dbPath = process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'numerology.db');
+  if (dbPath !== ':memory:') {
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  }
+  dbInstance = initializeSqliteDatabase(new DatabaseSync(dbPath));
+  return dbInstance;
+}
+
+export async function resetDbForTests() {
   if (dbInstance) {
-    dbInstance.close();
+    await dbInstance.close();
     dbInstance = null;
   }
 }

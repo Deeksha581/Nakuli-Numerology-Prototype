@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import path from 'node:path';
 import { createApp } from './app.js';
 import { getDb } from './db.js';
 import { sendDueBookingReminders } from './lib/booking-reminders.js';
@@ -9,19 +8,21 @@ const PORT = Number(process.env.PORT) || 3001;
 if (process.env.NODE_ENV === 'production') {
   const adminKey = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY || '';
   const sessionSecret = process.env.SESSION_SECRET || '';
-  const dbPath = process.env.DB_PATH || '';
   if (adminKey.length < 32 || /replace-with|nakuli5-admin/i.test(adminKey)) {
     throw new Error('Production requires a unique ADMIN_KEY of at least 32 characters.');
   }
   if (sessionSecret.length < 32 || sessionSecret === adminKey) {
     throw new Error('Production requires a separate SESSION_SECRET of at least 32 characters.');
   }
-  if (!dbPath || dbPath === ':memory:' || !path.isAbsolute(dbPath)) {
-    throw new Error('Production requires DB_PATH to point to an absolute path on persistent storage.');
+  if (!process.env.DATABASE_URL) {
+    throw new Error('Production requires DATABASE_URL for persistent PostgreSQL storage.');
+  }
+  if (!process.env.CLOUDINARY_URL) {
+    throw new Error('Production requires CLOUDINARY_URL for persistent gallery uploads.');
   }
 }
 
-getDb();
+await getDb().ready;
 const app = createApp();
 
 const server = app.listen(PORT, () => {
