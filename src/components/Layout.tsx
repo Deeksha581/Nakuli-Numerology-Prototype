@@ -11,6 +11,8 @@ import {
 import { SocialLinks } from './SocialLinks';
 import { BootChatWidget } from './BootChatWidget';
 import { api } from '../api/client';
+import { KUNDALI_CALCULATOR, NUMEROLOGY_CALCULATORS } from '../data/numerologyCalculators';
+import { LanguageSwitcher, useLanguage } from '../i18n/LanguageContext';
 
 const PRIMARY_NAV = [
   { to: '/', label: 'Home' },
@@ -27,8 +29,8 @@ const TOOLS_DROPDOWN = [
   { to: '/free-numerology-report', label: 'Free Birth Date Report' },
   { to: '/numerology-guides', label: 'Numerology Learning Guides' },
   { to: '/calculators', label: 'Numerology Calculators' },
-  { to: '/free-kundali', label: 'Free Kundali' },
-  { to: '/horoscope', label: 'Free Horoscope' },
+  { to: '/kundali-matching', label: '36-Guna Kundali Match' },
+  { to: '/horoscope', label: 'Numerology Forecast' },
   { to: '/marriage-compatibility', label: 'Marriage Compatibility' },
   { to: '/blog', label: 'Life Path 1–9' },
   { to: '/explore', label: 'Explore Numerology' },
@@ -38,28 +40,29 @@ const TOOLS_DROPDOWN = [
 
 const SEO_BY_PATH: Record<string, { title: string; description: string }> = {
   '/': {
-    title: 'Numerology Consultation in Bengaluru | Nagaika, Nakuli, Nakshatra',
-    description: 'Explore numerology calculators, Life Path guides, and personal or business consultations from Nagaika, Nakuli, Nakshatra Numerology in Bengaluru.',
+    title: 'Numerology Consultation in Bengaluru | Garuda Nakuli & Nakshatra',
+    description: 'Try free numerology calculators and a birth-date report, or enquire about personal, career, education, marriage and business numerology consultations in Bengaluru.',
   },
-  '/about': { title: 'About Our Numerology Consultancy | Bengaluru', description: 'Learn about Nagaika, Nakuli, Nakshatra Numerology, our consultation approach, and the people behind the service.' },
-  '/anand-ram-palisetty': { title: 'Anand Ram Palisetty | Numerologist and Astrology Consultant', description: 'Meet Anand Ram Palisetty, numerologist and astrology consultant in Fraser Town, Bengaluru. View his consultation services, credentials, and contact details.' },
-  '/free-numerology-report': { title: 'Free Numerology Report from Your Birth Date', description: 'Calculate a Life Path number, Birth Number, and Lo Shu date grid with a free browser-based numerology report that shows its method.' },
-  '/numerology-guides': { title: 'Numerology Guides: Life Path, Birth Number and Lo Shu Grid', description: 'Learn how selected numerology birth-date calculations and the Lo Shu grid work, with examples and transparent explanations.' },
-  '/services': { title: 'Numerology Consultation Services in Bengaluru', description: 'Explore personal numerology readings, name analysis, marriage compatibility guidance, business consultations, and learning options.' },
-  '/marriage-compatibility': { title: 'Marriage Compatibility Numerology Guidance', description: 'Explore relationship and compatibility guidance using numerology and birth-date analysis. Interpretations are educational and not guarantees.' },
-  '/why-choose-us': { title: 'Our Approach to Numerology Guidance', description: 'See how our numerology consultations explain calculations, limitations, and practical reflection.' },
-  '/blog': { title: 'Numerology Guides: Life Path Numbers 1–9', description: 'Read introductory guides to Life Path numbers, number calculations, and numerology concepts.' },
-  '/media': { title: 'Numerology Videos and Learning Gallery', description: 'Browse original numerology learning videos and illustrations published by Nagaika, Nakuli, Nakshatra Numerology.' },
-  '/enquiry': { title: 'Book a Numerology Consultation | Bengaluru', description: 'Send a consultation enquiry and ask about personal, family, career, or business numerology services.' },
-  '/contact': { title: 'Contact Nagaika Numerology | Bengaluru', description: 'Contact Nagaika, Nakuli, Nakshatra Numerology to ask about consultations, student courses, or support.' },
-  '/calculators': { title: 'Free Numerology Calculators', description: 'Explore Life Path, Birth Number, name, mobile, vehicle, and Lo Shu numerology calculators.' },
-  '/free-kundali': { title: 'Free Kundali and Birth Chart Information', description: 'Explore birth chart resources and learn about consultation options.' },
-  '/horoscope': { title: 'Horoscope and Numerology Resources', description: 'Explore horoscope resources and numerology insights for reflection and learning.' },
-  '/explore': { title: 'Explore Numerology Concepts and Tools', description: 'Discover numerology topics, number meanings, and free tools for learning.' },
-  '/today': { title: 'Daily Numerology', description: 'View a daily numerology reflection and learn how number themes are calculated.' },
-  '/zoom-sessions': { title: 'Book an Online Numerology Session', description: 'View available online numerology sessions and request a consultation.' },
+  '/about': { title: 'About Nakshatra Numerology | Bengaluru', description: 'Find out about Garuda Nakuli & Nakshatra Numerology, its online tools, learning resources and consultation options in Bengaluru.' },
+  '/anand-ram-palisetty': { title: 'Numerologist in Bengaluru | Anand Ram Palisetty', description: 'Meet Anand Ram Palisetty and review the numerology and astrology consultation topics, credentials and contact details listed in his profile.' },
+  '/free-numerology-report': { title: 'Free Numerology Calculator & Birth Date Report', description: 'Use a free birth date numerology calculator to see your Life Path number, Birthday Number and Lo Shu grid, including the method used.' },
+  '/numerology-guides': { title: 'Numerology Guides: Life Path, Birth Number & Lo Shu', description: 'Read practical introductions to Life Path number calculation, Birth Numbers, the Lo Shu grid and differences between numerology systems.' },
+  '/services': { title: 'Numerology Consultation Services in Bengaluru', description: 'Enquire about personal readings, career and education numerology, marriage compatibility, baby names, business names and corporate consultations in Bengaluru.' },
+  '/marriage-compatibility': { title: 'Marriage Compatibility Packages in Bengaluru', description: 'Compare two Life Path numbers free and review marriage compatibility packages from ₹1,499. Women may request a 50% offer, subject to team review before payment.' },
+  '/why-choose-us': { title: 'How Our Numerology Consultations Work | Bengaluru', description: 'Review our approach to traditional numerology, online tools, learning resources and personal or business consultation enquiries.' },
+  '/blog': { title: 'Life Path Numbers 1–9: Numerology Articles', description: 'Explore traditional Life Path number themes and browse the available number guides.' },
+  '/media': { title: 'Numerology Videos and Gallery | Garuda Nakuli', description: 'View the videos and gallery items currently published on the Garuda Nakuli & Nakshatra Numerology site.' },
+  '/enquiry': { title: 'Enquire About Numerology Consultation | Bengaluru', description: 'Ask about personal, family, career, education, marriage or business numerology services and available consultation options.' },
+  '/contact': { title: 'Contact a Numerologist in Bengaluru | Garuda', description: 'Contact Garuda Nakuli & Nakshatra Numerology about consultations, student learning or support in Bengaluru.' },
+  '/calculators': { title: 'Free Numerology Calculators & Kundali Matching', description: 'Try five free numerology tools for angel numbers, names, Life Path matching, Lo Shu grids and vehicle numbers, plus a separate 36-Guna Kundali matching calculator.' },
+  '/kundali-matching': { title: 'Free Kundali Matching Calculator | 36-Guna Ashtakoota', description: 'Calculate a traditional 36-point Ashtakoota Guna Milan score from both birth dates, local times and UTC offsets using the Lahiri ayanamsa.' },
+  '/horoscope': { title: 'Numerology Horoscope & Number Themes', description: 'Explore daily, weekly, monthly and yearly numerology themes, or calculate selected numbers from a date of birth.' },
+  '/explore': { title: 'Name Numerology and Daily Number Tool', description: 'Explore a name number with Chaldean or Pythagorean values and view the site’s date-based numerology themes.' },
+  '/today': { title: 'Daily Numerology Reflection', description: 'View a date-based number theme and a general numerology reflection for today.' },
+  '/zoom-sessions': { title: 'Online Numerology Consultation | Book a Zoom Session', description: 'Check current Zoom session availability or request an appointment for an online numerology consultation.' },
   '/student-login': { title: 'Student Learning Portal Sign In', description: 'Sign in or register to access the numerology student learning portal.' },
   '/student-dashboard': { title: 'Student Learning Portal', description: 'Access enrolled numerology courses, lesson progress, announcements, and certificates.' },
+  '/customer-wallet': { title: 'Customer Wallet | Garuda Nakuli Numerology', description: 'Sign in or create an optional customer account to recharge wallet credit and pay for numerology consultations.' },
   '/admin': { title: 'Admin Console', description: 'Private website administration console.' },
 };
 
@@ -76,21 +79,22 @@ function setMeta(selector: string, attribute: 'name' | 'property', key: string, 
 export function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const { language, t } = useLanguage();
 
   useEffect(() => {
     const meta = SEO_BY_PATH[location.pathname] || SEO_BY_PATH['/'];
-    const privatePage = ['/admin', '/student-login', '/student-dashboard'].includes(location.pathname);
-    const canonicalUrl = `https://numerologybangalore.in${location.pathname}`;
-    document.title = meta.title;
-    setMeta('meta[name="description"]', 'name', 'description', meta.description);
+    const privatePage = ['/admin', '/student-login', '/student-dashboard', '/customer-wallet'].includes(location.pathname);
+    const canonicalUrl = `https://nakshatranumerology.in${location.pathname}`;
+    document.title = t(meta.title);
+    setMeta('meta[name="description"]', 'name', 'description', t(meta.description));
     setMeta('meta[name="robots"]', 'name', 'robots', privatePage ? 'noindex, nofollow' : 'index, follow');
-    setMeta('meta[property="og:title"]', 'property', 'og:title', meta.title);
-    setMeta('meta[property="og:description"]', 'property', 'og:description', meta.description);
+    setMeta('meta[property="og:title"]', 'property', 'og:title', t(meta.title));
+    setMeta('meta[property="og:description"]', 'property', 'og:description', t(meta.description));
     setMeta('meta[property="og:type"]', 'property', 'og:type', 'website');
     setMeta('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
     setMeta('meta[name="twitter:card"]', 'name', 'twitter:card', 'summary');
-    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', meta.title);
-    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', meta.description);
+    setMeta('meta[name="twitter:title"]', 'name', 'twitter:title', t(meta.title));
+    setMeta('meta[name="twitter:description"]', 'name', 'twitter:description', t(meta.description));
 
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
@@ -100,7 +104,7 @@ export function Layout() {
     }
     canonical.href = canonicalUrl;
 
-    let structuredData = document.getElementById('site-organization-schema');
+    let structuredData = document.getElementById('site-organization-schema') as HTMLScriptElement | null;
     if (location.pathname === '/') {
       if (!structuredData) {
         structuredData = document.createElement('script');
@@ -111,14 +115,28 @@ export function Layout() {
       structuredData.textContent = JSON.stringify({
         '@context': 'https://schema.org',
         '@type': 'Organization',
-        name: 'Nagaika, Nakuli, Nakshatra Numerology',
-        url: 'https://numerologybangalore.in/',
-        logo: 'https://numerologybangalore.in/logo-mark.svg',
+        name: 'Garuda Nakuli & Nakshatra Numerology',
+        url: 'https://nakshatranumerology.in/',
+        logo: 'https://nakshatranumerology.in/media/nakshatra-numerology-logo.png',
       });
     } else {
       structuredData?.remove();
     }
-  }, [location.pathname]);
+  }, [location.pathname, language, t]);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      if (location.hash) {
+        const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        target?.scrollIntoView({ block: 'start' });
+        return;
+      }
+
+      window.scrollTo({ top: 0 });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash]);
 
   useEffect(() => {
     if (location.pathname === '/admin') return;
@@ -140,11 +158,11 @@ export function Layout() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-4">
             <span className="font-semibold tracking-wide text-[#E6C76B]">
-              numerologybangalore.in
+              nakshatranumerology.in
             </span>
             <span className="hidden text-slate-600 sm:inline">|</span>
             <span className="hidden text-slate-300 sm:inline">
-              Vedic &amp; Chaldean Numerology Consultancy (B2C &amp; B2B)
+              {t('Numerology tools, learning and consultations in Bengaluru')}
             </span>
           </div>
           <div className="flex items-center gap-4">
@@ -160,7 +178,7 @@ export function Layout() {
               className="inline-flex items-center gap-1 text-slate-400 transition hover:text-[#E6C76B]"
             >
               <ShieldCheck className="h-3.5 w-3.5 text-[#C59B27]" />
-              <span>Admin Console</span>
+              <span>{t('Admin Console')}</span>
             </Link>
           </div>
         </div>
@@ -170,20 +188,20 @@ export function Layout() {
       <header className="no-print sticky top-0 z-30 border-b border-[#C59B27]/20 bg-[#0B0F19]/95 backdrop-blur-lg">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link to="/" className="group flex shrink-0 items-center gap-3">
-            <div className="relative">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center sm:h-14 sm:w-14">
               <div className="absolute -inset-1 rounded-full bg-[#C59B27]/30 blur-xs transition group-hover:bg-[#C59B27]/60"></div>
               <img
-                src="/logo-mark.svg"
-                alt="Nagaika, Nakuli, Nakshatra Numerology Logo"
-                className="relative h-10 w-10 shrink-0 rounded-full shadow-md"
+                src="/media/nakshatra-numerology-logo.png"
+                alt={t('Garuda Nakuli & Nakshatra Numerology Logo')}
+                className="relative h-full w-full rounded-full border border-[#E6C76B]/70 bg-[#101827] object-contain shadow-[0_0_14px_rgba(230,199,107,0.3)]"
               />
             </div>
             <div>
               <div className="font-display text-base font-bold leading-tight tracking-tight text-white transition group-hover:text-[#F3E5AB] sm:text-lg">
-                Nagaika, Nakuli, Nakshatra
+                {t('Garuda Nakuli & Nakshatra')}
               </div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#E6C76B]">
-                Numerology Consultancy
+                {t('Numerology Consultancy')}
               </div>
             </div>
           </Link>
@@ -191,7 +209,7 @@ export function Layout() {
           {/* Clean Desktop Navigation */}
           <nav
             className="hidden items-center gap-1 xl:flex"
-            aria-label="Primary Navigation"
+            aria-label={t('Primary Navigation')}
           >
             {PRIMARY_NAV.slice(0, 4).map((item) => (
               <NavLink
@@ -206,7 +224,7 @@ export function Layout() {
                   }`
                 }
               >
-                {item.label}
+                {t(item.label)}
               </NavLink>
             ))}
 
@@ -221,7 +239,7 @@ export function Layout() {
                 onClick={() => setToolsOpen((p) => !p)}
                 className="inline-flex items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-300 transition hover:bg-slate-800/60 hover:text-white"
               >
-                Free Tools <ChevronDown className="h-3.5 w-3.5 text-[#E6C76B]" />
+                {t('Free Tools')} <ChevronDown className="h-3.5 w-3.5 text-[#E6C76B]" />
               </button>
 
               {toolsOpen && (
@@ -240,7 +258,7 @@ export function Layout() {
                           }`
                         }
                       >
-                        {tool.label}
+                        {t(tool.label)}
                       </NavLink>
                     ))}
                   </div>
@@ -260,25 +278,26 @@ export function Layout() {
                   }`
                 }
               >
-                {item.label}
+                {t(item.label)}
               </NavLink>
             ))}
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
+            <LanguageSwitcher />
             <SocialLinks variant="header" />
             <Link
               to="/enquiry"
               className="shrink-0 rounded-xl border border-[#C59B27] bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-950 shadow-md transition hover:scale-105 hover:brightness-110"
             >
-              Book Consultation
+              {t('Book Consultation')}
             </Link>
           </div>
 
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label="Toggle Menu"
+            aria-label={t('Toggle Menu')}
             className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-300 xl:hidden"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -289,6 +308,7 @@ export function Layout() {
         {mobileOpen && (
           <div className="max-h-[80vh] overflow-y-auto border-t border-[#C59B27]/20 bg-[#0B0F19] px-4 py-4 xl:hidden">
             <nav className="flex flex-col gap-1.5">
+              <LanguageSwitcher compact />
               {PRIMARY_NAV.map((item) => (
                 <NavLink
                   key={item.to}
@@ -303,13 +323,13 @@ export function Layout() {
                     }`
                   }
                 >
-                  {item.label}
+                  {t(item.label)}
                 </NavLink>
               ))}
 
               <div className="mt-2 border-t border-slate-800 pt-2">
                 <p className="px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
-                  Free Tools &amp; Calculators
+                  {t('Free Tools & Calculators')}
                 </p>
                 {TOOLS_DROPDOWN.map((tool) => (
                   <NavLink
@@ -324,7 +344,7 @@ export function Layout() {
                       }`
                     }
                   >
-                    {tool.label}
+                    {t(tool.label)}
                   </NavLink>
                 ))}
               </div>
@@ -334,11 +354,11 @@ export function Layout() {
                 onClick={() => setMobileOpen(false)}
                 className="mt-3 rounded-xl bg-[#C59B27] px-4 py-2.5 text-center text-sm font-bold text-slate-950"
               >
-                Book Consultation &amp; Enquiry
+                {t('Book Consultation & Enquiry')}
               </Link>
               <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3">
                 <span className="text-xs font-medium text-slate-400">
-                  Official Channels:
+                  {t('Official Channels:')}
                 </span>
                 <SocialLinks variant="header" />
               </div>
@@ -365,7 +385,7 @@ export function Layout() {
         className="fixed bottom-5 left-5 z-40 flex items-center gap-2 rounded-full bg-green-600 px-5 py-3 font-semibold text-white shadow-lg transition hover:scale-105 hover:bg-green-700"
       >
         <MessageCircle className="h-5 w-5" />
-        <span className="hidden sm:inline">WhatsApp Us</span>
+        <span className="hidden sm:inline">{t('WhatsApp Us')}</span>
       </a>
 
       {/* Footer (Strictly at Bottom) */}
@@ -374,26 +394,25 @@ export function Layout() {
           <div className="lg:col-span-1">
             <div className="flex items-center gap-3">
               <img
-                src="/logo-mark.svg"
-                alt="Nagaika, Nakuli, Nakshatra Numerology"
-                className="h-11 w-11"
+                src="/media/nakshatra-numerology-logo.png"
+                alt="Garuda Nakuli & Nakshatra Numerology"
+                className="h-12 w-12 shrink-0 rounded-full border border-[#E6C76B]/70 bg-[#101827] object-contain shadow-[0_0_14px_rgba(230,199,107,0.3)]"
               />
               <div>
                 <h2 className="font-display text-lg font-bold text-white">
-                  Nagaika, Nakuli, Nakshatra Numerology
+                  {t('Garuda Nakuli & Nakshatra Numerology')}
                 </h2>
                 <p className="text-[11px] uppercase tracking-widest text-[#E6C76B]">
-                  numerologybangalore.in
+                  nakshatranumerology.in
                 </p>
               </div>
             </div>
             <p className="mt-4 text-sm leading-relaxed text-slate-400">
-              Your Trusted Financial &amp; Life Guidance Partner. Date of Birth Analysis,
-              Personal Numerology Consultation, Career, Educational, and Corporate advisory.
+              {t('Your Trusted Financial & Life Guidance Partner. Date of Birth Analysis, Personal Numerology Consultation, Career, Educational, and Corporate advisory.')}
             </p>
             <div className="mt-5">
               <p className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Connect With Us
+                {t('Connect With Us')}
               </p>
               <SocialLinks variant="footer" />
             </div>
@@ -401,32 +420,32 @@ export function Layout() {
 
           <div>
             <h3 className="font-display text-base font-semibold text-white">
-              Core Verticals
+              {t('Core Verticals')}
             </h3>
             <ul className="mt-4 space-y-2 text-sm text-slate-400">
               <li>
                 <Link to="/services" className="hover:text-[#E6C76B]">
-                  Personal Numerology &amp; DOB Analysis
+                  {t('Personal Numerology & DOB Analysis')}
                 </Link>
               </li>
               <li>
                 <Link to="/services" className="hover:text-[#E6C76B]">
-                  Corporate &amp; Financial Consultation
+                  {t('Corporate & Financial Consultation')}
                 </Link>
               </li>
               <li>
                 <Link to="/marriage-compatibility" className="hover:text-[#E6C76B]">
-                  Marriage &amp; Kundli Matching
+                  {t('Marriage & Kundli Matching')}
                 </Link>
               </li>
               <li>
                 <Link to="/services" className="hover:text-[#E6C76B]">
-                  Career, Job &amp; Naming Guidance
+                  {t('Career, Job & Naming Guidance')}
                 </Link>
               </li>
               <li>
                 <Link to="/services" className="hover:text-[#E6C76B]">
-                  Free Consultation for People in Need
+                  {t('Free Consultation for People in Need')}
                 </Link>
               </li>
             </ul>
@@ -434,32 +453,32 @@ export function Layout() {
 
           <div>
             <h3 className="font-display text-base font-semibold text-white">
-              Explore Platform
+              {t('Explore Platform')}
             </h3>
             <ul className="mt-4 space-y-2 text-sm text-slate-400">
               <li>
                 <Link to="/about" className="hover:text-[#E6C76B]">
-                  About Us &amp; Domain Strategy
+                  {t('About the Consultancy')}
                 </Link>
               </li>
               <li>
                 <Link to="/why-choose-us" className="hover:text-[#E6C76B]">
-                  Why Choose Us
+                  {t('Why Choose Us')}
                 </Link>
               </li>
               <li>
                 <Link to="/blog" className="hover:text-[#E6C76B]">
-                  Life Path Numbers 1 – 9 Blog
+                  {t('Life Path Number Guides')}
                 </Link>
               </li>
               <li>
                 <Link to="/media" className="hover:text-[#E6C76B]">
-                  Video Streaming &amp; Gallery
+                  {t('Videos & Gallery')}
                 </Link>
               </li>
               <li>
                 <Link to="/enquiry" className="hover:text-[#E6C76B]">
-                  Book Slot &amp; Payment Checkout
+                  {t('Send an Enquiry')}
                 </Link>
               </li>
             </ul>
@@ -467,22 +486,22 @@ export function Layout() {
 
           <div>
             <h3 className="font-display text-base font-semibold text-white">
-              Bengaluru Office
+              {t('Bengaluru Office')}
             </h3>
             <p className="mt-4 text-sm leading-relaxed text-slate-400">
               P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005
             </p>
             <p className="mt-2 text-sm text-slate-300">
-              Email: contact@numerologybangalore.in
+              {t('Email:')} info@nakshatranumerology.in
             </p>
             <p className="mt-1 text-sm text-slate-300">
-              Phone:{' '}
+              {t('Phone:')}{' '}
               <a href="tel:+919845610894" className="hover:text-[#E6C76B]">
                 +91 98456 10894
               </a>
             </p>
             <p className="mt-3 text-xs text-slate-500">
-              Secure online payments with Razorpay
+              {t('UPI QR payments with manual confirmation')}
             </p>
           </div>
         </div>
@@ -491,16 +510,16 @@ export function Layout() {
         <div className="border-t border-[#C59B27]/30 bg-[#080E1B] px-5 py-12 sm:px-8">
           <div className="mx-auto max-w-7xl">
             <h2 className="mb-3 text-center text-3xl font-bold text-[#E6C76B]">
-              Explore Nagaika Numerology
+              {t('Explore Nakshatra Numerology')}
             </h2>
             <p className="mb-10 text-center text-sm text-slate-400">
-              Explore our numerology tools, astrology resources and services.
+              {t('Browse numerology calculators, learning resources and consultation options.')}
             </p>
 
             <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-3">
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  ✨ Numerology
+                  ✨ {t('Numerology')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
                   <li><Link to="/today" className="hover:text-[#E6C76B]">Daily Numerology</Link></li>
@@ -512,31 +531,39 @@ export function Layout() {
 
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  🔢 Calculators
+                  🔢 {t('Calculators')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
-                  <li><Link to="/calculators" className="hover:text-[#E6C76B]">Life Path Calculator</Link></li>
-                  <li><Link to="/calculators" className="hover:text-[#E6C76B]">Birth Number Calculator</Link></li>
-                  <li><Link to="/calculators" className="hover:text-[#E6C76B]">Name Number Calculator</Link></li>
-                  <li><Link to="/calculators" className="hover:text-[#E6C76B]">Lo Shu Grid Calculator</Link></li>
+                  {NUMEROLOGY_CALCULATORS.map((calculator) => (
+                    <li key={calculator.id}>
+                      <Link to={calculator.href} className="hover:text-[#E6C76B]">
+                        {t(calculator.title)}
+                      </Link>
+                    </li>
+                  ))}
+                  <li>
+                    <Link to={KUNDALI_CALCULATOR.href} className="hover:text-[#E6C76B]">
+                      {t(KUNDALI_CALCULATOR.title)}
+                    </Link>
+                  </li>
                 </ul>
               </div>
 
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  🌙 Astrology
+                  🌙 {t('Marriage & Horoscope')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
-                  <li><Link to="/free-kundali" className="hover:text-[#E6C76B]">Free Kundali</Link></li>
-                  <li><Link to="/horoscope" className="hover:text-[#E6C76B]">Free Horoscope</Link></li>
+                  <li><Link to="/free-numerology-report" className="hover:text-[#E6C76B]">Free Birth-Date Numerology Report</Link></li>
+                  <li><Link to="/horoscope" className="hover:text-[#E6C76B]">Numerology Forecast</Link></li>
                   <li><Link to="/marriage-compatibility" className="hover:text-[#E6C76B]">Marriage Compatibility</Link></li>
-                  <li><Link to="/services" className="hover:text-[#E6C76B]">Astrology Services</Link></li>
+                  <li><Link to="/services" className="hover:text-[#E6C76B]">Marriage Consultation Services</Link></li>
                 </ul>
               </div>
 
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  📚 Learning
+                  📚 {t('Learning')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
                   <li><Link to="/blog" className="hover:text-[#E6C76B]">Numerology Articles</Link></li>
@@ -548,19 +575,20 @@ export function Layout() {
 
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  🌟 Our Services
+                  🌟 {t('Our Services')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
                   <li><Link to="/services" className="hover:text-[#E6C76B]">Personal Consultation</Link></li>
                   <li><Link to="/marriage-compatibility" className="hover:text-[#E6C76B]">Marriage Analysis</Link></li>
-                  <li><Link to="/services" className="hover:text-[#E6C76B]">Financial Numerology</Link></li>
+                  <li><Link to="/services" className="hover:text-[#E6C76B]">Career &amp; Business Consultation</Link></li>
                   <li><Link to="/enquiry" className="hover:text-[#E6C76B]">Book Consultation</Link></li>
+                  <li><Link to="/customer-wallet" className="hover:text-[#E6C76B]">Customer Wallet</Link></li>
                 </ul>
               </div>
 
               <div>
                 <h3 className="mb-4 border-b border-[#C59B27]/50 pb-2 font-bold text-[#E6C76B]">
-                  🏢 Company
+                  🏢 {t('Company')}
                 </h3>
                 <ul className="space-y-3 text-sm text-slate-300">
                   <li><Link to="/about" className="hover:text-[#E6C76B]">About Us</Link></li>
@@ -573,11 +601,11 @@ export function Layout() {
           </div>
         </div>
 
-        {/* Copyright */}
         <div className="border-t border-slate-800 px-4 py-5 text-center text-xs text-slate-500">
-          <p className="mx-auto mb-3 max-w-4xl leading-5">Numerology content is offered for education and personal reflection. It does not guarantee outcomes or replace qualified medical, legal, financial, or mental-health advice.</p>
-          © {new Date().getFullYear()} Nagaika, Nakuli, Nakshatra Numerology (numerologybangalore.in). All
-          rights reserved.
+          <p className="mx-auto mb-3 max-w-4xl leading-5">{t('Numerology content is offered for education and personal reflection. It does not guarantee outcomes or replace qualified medical, legal, financial, or mental-health advice.')}</p>
+
+          <p className="mx-auto max-w-5xl leading-5">{t('Explore birth number, Life Path, name numerology and Lo Shu tools, or ask about marriage matching and consultations in Bengaluru.')}</p>
+          <p className="mb-1">© {new Date().getFullYear()} Garuda Nakuli & Nakshatra Numerology. Brand and website content is reserved for authorized use.</p>
         </div>
       </footer>
     </div>

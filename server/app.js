@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { getKundli, matchKundli, Observer } from '@prisri/jyotish';
 import { registerAdminAndVisitorRoutes } from './adminVisitorPatch.js';
 import multer from 'multer';
 
@@ -12,16 +13,23 @@ import {
   SERVICES,
   getAvailableSlots,
 } from './data/catalog.js';
+import {
+  isMarriageCompatibilityPlanId,
+  MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE,
+  MARRIAGE_COMPATIBILITY_PRICING,
+} from '../shared/pricing.js';
+import { parseLocalBirthDateTime } from '../shared/kundali-matching.js';
 import { getDb } from './db.js';
 import {
   dispatchAdminNotifications,
+  dispatchBookingNotice,
   getSystemSettings,
   sendRealEmail,
-  sendRealSms,
 } from './lib/notifications.js';
 import { analyzeNumerologyProfile } from './lib/numerology.js';
 
-const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY || 'nakuli5-admin-2026';
+const ADMIN_KEY = process.env.ADMIN_KEY || process.env.ADMIN_DASHBOARD_PASSKEY ||
+  (process.env.NODE_ENV === 'production' ? '' : 'nakuli5-admin-2026');
 function getStudentSessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
   if (process.env.NODE_ENV === 'production') return '';
@@ -62,6 +70,7 @@ function getAnalyticsEnvironment() {
   return process.env.NODE_ENV === 'production' && isPublicUrl ? 'live' : 'local';
 }
 const MEMBERSHIP_PRICE_INR = 20;
+const COMPATIBILITY_OFFER_EXPIRY_SETTING = 'MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE';
 const STUDENT_COURSE_CATALOG = {
   'Numerology Basics': { price: 999, level: 'Beginner' },
   'Advanced Numerology': { price: 2999, level: 'Advanced' },
@@ -69,6 +78,22 @@ const STUDENT_COURSE_CATALOG = {
   'Vedic Numerology': { price: 2499, level: 'Specialist' },
   'Lo Shu Grid': { price: 1499, level: 'Specialist' },
 };
+
+function getDateOnlyExpiryTimestamp(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const startOfDate = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(startOfDate.getTime()) || startOfDate.toISOString().slice(0, 10) !== date) {
+    return null;
+  }
+  return Date.parse(`${date}T23:59:59.999+05:30`);
+}
+
+function normalizeCompatibilityOfferPhone(phone) {
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
 
 function getStudentCourseCatalog() {
   let configuredPrices = null;
@@ -118,7 +143,7 @@ function verifyStudentPassword(password, storedHash) {
   }
 }
 
-function createStudentToken(studentId) {
+function createPortalToken(studentId, role) {
   const secret = STUDENT_SESSION_SECRET;
   if (!secret) {
     throw new Error('SESSION_SECRET is not configured.');
@@ -127,7 +152,7 @@ function createStudentToken(studentId) {
   const payload = Buffer.from(
     JSON.stringify({
       sub: studentId,
-      role: 'STUDENT',
+      role,
       exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
     })
   ).toString('base64url');
@@ -140,7 +165,11 @@ function createStudentToken(studentId) {
   return `${payload}.${signature}`;
 }
 
-function readStudentToken(token) {
+function createStudentToken(studentId) {
+  return createPortalToken(studentId, 'STUDENT');
+}
+
+function readPortalToken(token, role) {
   try {
     const secret = STUDENT_SESSION_SECRET;
     if (!secret) return null;
@@ -162,7 +191,7 @@ function readStudentToken(token) {
     }
 
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (data.role !== 'STUDENT' || !Number.isInteger(data.sub) || data.exp < Date.now()) {
+    if (data.role !== role || !Number.isInteger(data.sub) || data.exp < Date.now()) {
       return null;
     }
 
@@ -170,6 +199,10 @@ function readStudentToken(token) {
   } catch {
     return null;
   }
+}
+
+function readStudentToken(token) {
+  return readPortalToken(token, 'STUDENT');
 }
 
 function requireStudent(req, res, next) {
@@ -198,6 +231,23 @@ function requireStudent(req, res, next) {
   }
 
   req.student = student;
+  return next();
+}
+
+function requireCustomer(req, res, next) {
+  const authorization = req.headers.authorization || '';
+  const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+  const session = readPortalToken(token, 'CUSTOMER');
+  if (!session) {
+    return res.status(401).json({ error: 'Please log in to access your customer wallet.' });
+  }
+  const customer = getDb().prepare(`
+    SELECT id, full_name, email, phone, role
+    FROM portal_users
+    WHERE id = ? AND role = 'CUSTOMER'
+  `).get(session.sub);
+  if (!customer) return res.status(401).json({ error: 'Customer account not found.' });
+  req.customer = customer;
   return next();
 }
 
@@ -246,6 +296,26 @@ function requireAdmin(req, res, next) {
   next();
 }
 
+function getBookableSlots(db = getDb(), excludeBookingId = null) {
+  const reserved = db.prepare(`
+    SELECT slot_date, slot_time FROM bookings
+    WHERE appointment_status IN ('CONFIRMED', 'PENDING_PAYMENT')
+      AND (? IS NULL OR id != ?)
+  `).all(excludeBookingId, excludeBookingId);
+  const reservedKeys = new Set(reserved.map((booking) => `${booking.slot_date}|${booking.slot_time}`));
+
+  return getAvailableSlots().map((slot) => ({
+    ...slot,
+    available: slot.available && !reservedKeys.has(`${slot.date}|${slot.time}`),
+  }));
+}
+
+function isBookableSlot(db, slotDate, slotTime, excludeBookingId = null) {
+  return getBookableSlots(db, excludeBookingId).some(
+    (slot) => slot.available && slot.date === slotDate && slot.time === slotTime,
+  );
+}
+
 export function createApp() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
@@ -263,6 +333,35 @@ export function createApp() {
     next();
   });
 
+  const retiredPaymentRoutes = new Set([
+    '/api/membership/create-order',
+    '/api/membership/verify',
+    '/api/payments/create-order',
+    '/api/payments/verify',
+    '/api/students/course-order',
+    '/api/students/course-payment/verify',
+    '/api/students/additional-course-order',
+    '/api/students/additional-course-payment/verify',
+    '/api/students/wallet/recharge-order',
+    '/api/students/wallet/recharge/verify',
+    '/api/customers/wallet/recharge-order',
+    '/api/customers/wallet/recharge/verify',
+  ]);
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && (
+      retiredPaymentRoutes.has(req.path) ||
+      req.path === '/api/otp/send' ||
+      req.path === '/api/otp/verify'
+    )) {
+      return res.status(410).json({
+        error: req.path.startsWith('/api/otp/')
+          ? 'SMS verification is temporarily unavailable. Please submit your enquiry without phone verification.'
+          : 'Online checkout is temporarily unavailable. Submit a booking request and the team will contact you.',
+      });
+    }
+    next();
+  });
+
   app.use('/uploads/gallery', express.static(GALLERY_UPLOAD_DIR));
 
   app.get('/api/health', (_req, res) => {
@@ -275,6 +374,19 @@ export function createApp() {
       domain: BRAND_PROFILE.primaryDomain,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/public/compatibility-offer', (_req, res) => {
+    const settings = getSystemSettings();
+    const expiresOn =
+      settings[COMPATIBILITY_OFFER_EXPIRY_SETTING] ||
+      MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE;
+    const expiryTimestamp = getDateOnlyExpiryTimestamp(expiresOn);
+    if (expiryTimestamp === null) {
+      console.error('Marriage compatibility offer expiry date is invalid:', expiresOn);
+      return res.status(500).json({ error: 'The compatibility offer is temporarily unavailable.' });
+    }
+    return res.json({ expiresOn, active: expiryTimestamp >= Date.now() });
   });
 
   app.get('/api/brand', (_req, res) => {
@@ -306,7 +418,7 @@ export function createApp() {
   });
 
   app.get('/api/slots', (_req, res) => {
-    res.json({ slots: getAvailableSlots() });
+    res.json({ slots: getBookableSlots() });
   });
 
   app.get('/api/zoom-sessions', (_req, res) => {
@@ -438,6 +550,59 @@ export function createApp() {
       gallery,
     });
   });
+
+  app.post('/api/media/membership-requests', async (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const paymentReference = String(req.body?.paymentReference || '').trim();
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Provide a valid email address.' });
+    }
+    if (!/^[A-Za-z0-9 _.-]{4,120}$/.test(paymentReference)) {
+      return res.status(400).json({ error: 'Enter the UPI transaction reference from your payment app.' });
+    }
+
+    const db = getDb();
+    const existing = db.prepare(`
+      SELECT id, status FROM media_membership_requests
+      WHERE email = ? AND status = 'PENDING'
+      ORDER BY requested_at DESC LIMIT 1
+    `).get(email);
+    if (existing) return res.json({ id: existing.id, status: existing.status, alreadyRequested: true });
+    const approved = db.prepare(`
+      SELECT 1 FROM media_membership_requests
+      WHERE email = ? AND status = 'APPROVED'
+      LIMIT 1
+    `).get(email);
+    if (approved) {
+      return res.status(409).json({ error: 'This email already has an approved membership. Use the access code sent by email.' });
+    }
+    const now = new Date().toISOString();
+    const result = db.prepare(`
+      INSERT INTO media_membership_requests
+        (email, payment_reference, status, requested_at)
+      VALUES (?, ?, 'PENDING', ?)
+    `).run(email, paymentReference, now);
+    const id = Number(result.lastInsertRowid);
+    await dispatchAdminNotifications({
+      relatedType: 'MEDIA_MEMBERSHIP',
+      relatedId: id,
+      subject: `YouTube membership payment review #${id}`,
+      summary: `A YouTube membership request for ₹${MEMBERSHIP_PRICE_INR} was submitted by ${email}. UPI transaction reference: ${paymentReference}. Verify the payment in the UPI account before approving access.`,
+      clientName: 'YouTube Member',
+    });
+    return res.status(201).json({ id, status: 'PENDING', alreadyRequested: false });
+  });
+
+  app.post('/api/media/member-pass/verify', (req, res) => {
+    const token = String(req.body?.token || '').trim();
+    if (token.length !== 64) return res.json({ valid: false });
+    const pass = getDb().prepare(`
+      SELECT 1 FROM media_membership_requests
+      WHERE access_token = ? AND status = 'APPROVED'
+    `).get(token);
+    return res.json({ valid: Boolean(pass) });
+  });
+
   // ==========================================
   // ₹20 YOUTUBE MEMBERSHIP ORDER & VERIFICATION
   // ==========================================
@@ -704,6 +869,20 @@ export function createApp() {
       .prepare('SELECT * FROM chat_sessions ORDER BY id DESC LIMIT 100')
       .all();
     const reports = db.prepare('SELECT * FROM user_reports ORDER BY id DESC LIMIT 100').all();
+    const coursePaymentRequests = db.prepare(`
+      SELECT r.id, r.student_id AS studentId, r.course_name AS courseName,
+        r.amount_inr AS amountInr, r.status, r.admin_note AS adminNote,
+        r.requested_at AS requestedAt, p.full_name AS studentName, p.email AS studentEmail
+      FROM student_course_payment_requests r
+      JOIN portal_users p ON p.id = r.student_id
+      ORDER BY r.requested_at DESC LIMIT 100
+    `).all();
+    const mediaMembershipRequests = db.prepare(`
+      SELECT id, email, payment_reference AS paymentReference, status,
+        requested_at AS requestedAt
+      FROM media_membership_requests
+      ORDER BY requested_at DESC LIMIT 100
+    `).all();
     const settings = getSystemSettings();
 
     return res.json({
@@ -724,9 +903,337 @@ export function createApp() {
       notifications,
       chatSessions,
       reports,
+      coursePaymentRequests,
+      mediaMembershipRequests,
       analytics: { mode: analyticsEnvironment, dailyTraffic, topPages },
       settings,
     });
+  });
+
+  app.get('/api/admin/course-payment-requests', requireAdmin, (_req, res) => {
+    const requests = getDb().prepare(`
+      SELECT r.id, r.student_id AS studentId, r.course_name AS courseName,
+        r.amount_inr AS amountInr, r.status, r.admin_note AS adminNote,
+        r.requested_at AS requestedAt, p.full_name AS studentName, p.email AS studentEmail
+      FROM student_course_payment_requests r
+      JOIN portal_users p ON p.id = r.student_id
+      ORDER BY r.requested_at DESC LIMIT 100
+    `).all();
+    return res.json({ requests });
+  });
+
+  app.patch('/api/admin/course-payment-requests/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    const adminNote = String(req.body?.adminNote || '').trim().slice(0, 500);
+    if (!Number.isSafeInteger(id) || id < 1 || !['APPROVED', 'REJECTED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a valid course request and decision.' });
+    }
+
+    const db = getDb();
+    const request = db.prepare(`
+      SELECT r.*, p.full_name, p.email
+      FROM student_course_payment_requests r
+      JOIN portal_users p ON p.id = r.student_id
+      WHERE r.id = ?
+    `).get(id);
+    if (!request) return res.status(404).json({ error: 'Course payment request not found.' });
+    if (request.status !== 'PENDING') {
+      return res.status(409).json({ error: 'This course request has already been reviewed.' });
+    }
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (status === 'APPROVED') {
+        const paymentId = `manual-course-request-${id}`;
+        db.prepare(`
+          INSERT INTO student_course_enrollments
+            (student_id, course_name, enrolled_at, payment_id, order_id, amount_inr)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(
+          request.student_id,
+          request.course_name,
+          new Date().toISOString(),
+          paymentId,
+          paymentId,
+          request.amount_inr,
+        );
+        db.prepare('UPDATE portal_users SET course_interest = ? WHERE id = ?')
+          .run(request.course_name, request.student_id);
+      }
+      db.prepare(`
+        UPDATE student_course_payment_requests
+        SET status = ?, admin_note = ?, reviewed_at = ?
+        WHERE id = ? AND status = 'PENDING'
+      `).run(status, adminNote, new Date().toISOString(), id);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({ error: 'The student already has access to this course.' });
+      }
+      throw error;
+    }
+
+    const subject = status === 'APPROVED'
+      ? `Course access approved: ${request.course_name}`
+      : `Course request update: ${request.course_name}`;
+    const message = status === 'APPROVED'
+      ? `Hello ${request.full_name}, your manual payment was confirmed and access to ${request.course_name} is now available.`
+      : `Hello ${request.full_name}, your request for ${request.course_name} was not approved yet.${adminNote ? ` Note: ${adminNote}` : ''}`;
+    await dispatchBookingNotice({
+      booking: { id: request.id, email: request.email },
+      subject,
+      message,
+    });
+    return res.json({ updated: true, status });
+  });
+
+  app.patch('/api/admin/media-membership-requests/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!Number.isSafeInteger(id) || id < 1 || !['APPROVED', 'REJECTED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a valid membership request and decision.' });
+    }
+
+    const db = getDb();
+    const request = db.prepare('SELECT * FROM media_membership_requests WHERE id = ?').get(id);
+    if (!request) return res.status(404).json({ error: 'Membership request not found.' });
+    if (request.status !== 'PENDING') {
+      return res.status(409).json({ error: 'This membership request has already been reviewed.' });
+    }
+
+    const accessToken = status === 'APPROVED' ? crypto.randomBytes(32).toString('hex') : null;
+    const updated = db.prepare(`
+      UPDATE media_membership_requests
+      SET status = ?, access_token = ?, reviewed_at = ?
+      WHERE id = ? AND status = 'PENDING'
+    `).run(status, accessToken, new Date().toISOString(), id);
+    if (updated.changes !== 1) {
+      return res.status(409).json({ error: 'This membership request was already updated.' });
+    }
+
+    const message = status === 'APPROVED'
+      ? `Your YouTube membership payment was confirmed. Use this access code on the Videos & Gallery page: ${accessToken}`
+      : 'Your YouTube membership payment request could not be approved. Please contact us if you believe this is an error.';
+    const notifications = await dispatchBookingNotice({
+      booking: { id, email: request.email },
+      subject: status === 'APPROVED' ? 'YouTube membership approved' : 'YouTube membership request update',
+      message,
+    });
+    const emailDelivered = notifications.some((notification) => notification.sent);
+    return res.json({
+      updated: true,
+      status,
+      emailDelivered,
+      accessCode: status === 'APPROVED' && !emailDelivered ? accessToken : undefined,
+    });
+  });
+
+  app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
+    const bookingId = Number(req.params.id);
+    if (!Number.isSafeInteger(bookingId) || bookingId < 1) {
+      return res.status(400).json({ error: 'A valid booking ID is required.' });
+    }
+
+    const db = getDb();
+    const booking = db.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
+    if (!booking) return res.status(404).json({ error: 'Booking not found.' });
+    if (booking.appointment_status === 'CANCELLED') {
+      return res.status(409).json({ error: 'This booking is already cancelled.' });
+    }
+
+    const { action, slotDate, slotTime } = req.body || {};
+    let subject;
+    let message;
+    if (action === 'mark_paid') {
+      if (booking.payment_gateway !== 'manual' || booking.appointment_status !== 'PENDING_PAYMENT') {
+        return res.status(409).json({ error: 'Only pending manual-payment bookings can be confirmed this way.' });
+      }
+      const confirmed = db.prepare(`
+        UPDATE bookings SET payment_status = 'PAID', appointment_status = 'CONFIRMED'
+        WHERE id = ? AND payment_gateway = 'manual' AND appointment_status = 'PENDING_PAYMENT'
+      `).run(bookingId);
+      if (confirmed.changes !== 1) {
+        return res.status(409).json({ error: 'This booking was already updated.' });
+      }
+      subject = `Manual payment confirmed: ${booking.reference_code}`;
+      message = `Hello ${booking.full_name}, we have confirmed your payment for ${booking.service_title}. Your consultation is confirmed for ${booking.slot_date} at ${booking.slot_time}.`;
+    } else if (action === 'cancel') {
+      const cancelled = db.prepare(`
+        UPDATE bookings SET appointment_status = 'CANCELLED'
+        WHERE id = ? AND appointment_status != 'CANCELLED'
+      `).run(bookingId);
+      if (cancelled.changes !== 1) {
+        return res.status(409).json({ error: 'This booking has already been cancelled.' });
+      }
+      subject = `Consultation cancelled: ${booking.reference_code}`;
+      message = `Hello ${booking.full_name}, your consultation for ${booking.service_title} on ${booking.slot_date} at ${booking.slot_time} has been cancelled. Contact us if you need help. Paid bookings are not automatically refunded; please contact support to discuss a refund.`;
+    } else if (action === 'reschedule') {
+      if (booking.appointment_status !== 'CONFIRMED') {
+        return res.status(409).json({ error: 'Only confirmed appointments can be rescheduled.' });
+      }
+      if (typeof slotDate !== 'string' || typeof slotTime !== 'string') {
+        return res.status(400).json({ error: 'Choose an available date and time.' });
+      }
+      if (slotDate === booking.slot_date && slotTime === booking.slot_time) {
+        return res.json({ updated: true, booking });
+      }
+
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!isBookableSlot(db, slotDate, slotTime, bookingId)) {
+          db.exec('ROLLBACK');
+          return res.status(409).json({ error: 'That appointment time is unavailable. Choose another slot.' });
+        }
+        db.prepare('UPDATE bookings SET slot_date = ?, slot_time = ? WHERE id = ?')
+          .run(slotDate, slotTime, bookingId);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        console.error('Appointment reschedule failed:', error);
+        return res.status(500).json({ error: 'Could not reschedule this appointment.' });
+      }
+      subject = `Consultation rescheduled: ${booking.reference_code}`;
+      message = `Hello ${booking.full_name}, your consultation for ${booking.service_title} has been rescheduled from ${booking.slot_date} at ${booking.slot_time} to ${slotDate} at ${slotTime}.`;
+    } else {
+      return res.status(400).json({ error: 'Choose cancel or reschedule.' });
+    }
+
+    const notifications = await dispatchBookingNotice({ booking, subject, message });
+    const updated = db.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
+    return res.json({ updated: true, booking: updated, notifications });
+  });
+
+  app.post('/api/admin/test-email', requireAdmin, async (req, res) => {
+    const toEmail = String(req.body?.toEmail || '').trim().toLowerCase();
+    if (toEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+      return res.status(400).json({ error: 'Provide a valid recipient email address.' });
+    }
+
+    const subject = 'Admin email delivery test';
+    const text = 'This test message confirms the configured email provider can deliver Admin alerts.';
+    const result = await sendRealEmail({ to: toEmail, subject, text });
+    getDb().prepare(`
+      INSERT INTO notification_logs
+        (channel, recipient, subject, body, related_type, status, delivery_mode, error_message, created_at)
+      VALUES ('EMAIL', ?, ?, ?, 'ADMIN_TEST', ?, ?, ?, ?)
+    `).run(
+      toEmail,
+      subject,
+      text,
+      result.sent ? 'DELIVERED' : 'FAILED',
+      result.mode,
+      result.error || null,
+      new Date().toISOString(),
+    );
+    return res.json(result);
+  });
+
+  app.post('/api/admin/settings', requireAdmin, (req, res) => {
+    const allowedSettings = [
+      'ADMIN_ALERT_EMAIL',
+      'SMTP_HOST',
+      'SMTP_PORT',
+      'SMTP_USER',
+      'SMTP_PASS',
+      'SMTP_FROM',
+      'WHATSAPP_NUMBER',
+      COMPATIBILITY_OFFER_EXPIRY_SETTING,
+    ];
+    const supplied = req.body || {};
+    const entries = allowedSettings
+      .filter((key) => Object.hasOwn(supplied, key))
+      .map((key) => [key, supplied[key]]);
+    if (!entries.length || entries.some(([, value]) => typeof value !== 'string')) {
+      return res.status(400).json({ error: 'Provide valid admin settings to save.' });
+    }
+    const adminEmailEntry = entries.find(([key]) => key === 'ADMIN_ALERT_EMAIL');
+    if (adminEmailEntry && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmailEntry[1].trim())) {
+      return res.status(400).json({ error: 'Enter a valid Admin alert email address.' });
+    }
+    const expiryEntry = entries.find(([key]) => key === COMPATIBILITY_OFFER_EXPIRY_SETTING);
+    if (expiryEntry && getDateOnlyExpiryTimestamp(expiryEntry[1]) === null) {
+      return res.status(400).json({ error: 'Enter a valid compatibility offer expiry date.' });
+    }
+
+    const db = getDb();
+    const now = new Date().toISOString();
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const saveSetting = db.prepare(`
+        INSERT INTO system_settings (key, value, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `);
+      for (const [key, value] of entries) {
+        saveSetting.run(key, value.trim(), now);
+      }
+      db.exec('COMMIT');
+      return res.json({ success: true, message: 'Settings saved.' });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch {}
+      console.error('Admin settings update failed:', error);
+      return res.status(500).json({ error: 'Could not save admin settings.' });
+    }
+  });
+
+  app.get('/api/numerologists', (_req, res) => {
+    const numerologists = getDb().prepare(`
+      SELECT id, name, title, bio, photo_url AS photoUrl, specialties, display_order AS displayOrder
+      FROM numerologist_profiles
+      WHERE active = 1
+      ORDER BY display_order, name
+    `).all();
+    return res.json({ numerologists });
+  });
+
+  app.get('/api/admin/numerologists', requireAdmin, (_req, res) => {
+    const numerologists = getDb().prepare(`
+      SELECT id, name, title, bio, photo_url AS photoUrl, email, phone, specialties,
+        active, display_order AS displayOrder
+      FROM numerologist_profiles
+      ORDER BY display_order, id
+    `).all();
+    return res.json({ numerologists });
+  });
+
+  app.post('/api/admin/numerologists', requireAdmin, (req, res) => {
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    const title = String(body.title || '').trim();
+    const bio = String(body.bio || '').trim();
+    const email = String(body.email || '').trim();
+    const phone = String(body.phone || '').trim();
+    const specialties = String(body.specialties || '').trim();
+    const photoUrl = String(body.photoUrl || '').trim();
+    const displayOrder = Number(body.displayOrder || 0);
+    if (name.length < 2 || name.length > 120 || title.length > 120 || bio.length > 2000 ||
+      email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
+      phone.length > 40 || specialties.length > 500 || photoUrl.length > 500 ||
+      !Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 9999) {
+      return res.status(400).json({ error: 'Enter a valid name and check the profile field lengths.' });
+    }
+    const now = new Date().toISOString();
+    const result = getDb().prepare(`
+      INSERT INTO numerologist_profiles
+        (name, title, bio, photo_url, email, phone, specialties, active, display_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+    `).run(name, title, bio, photoUrl, email, phone, specialties, displayOrder, now, now);
+    return res.status(201).json({ id: Number(result.lastInsertRowid), created: true });
+  });
+
+  app.patch('/api/admin/numerologists/:id', requireAdmin, (req, res) => {
+    const id = Number(req.params.id);
+    const active = req.body?.active;
+    if (!Number.isInteger(id) || id < 1 || typeof active !== 'boolean') {
+      return res.status(400).json({ error: 'A valid profile id and active status are required.' });
+    }
+    const result = getDb().prepare(`
+      UPDATE numerologist_profiles SET active = ?, updated_at = ? WHERE id = ?
+    `).run(active ? 1 : 0, new Date().toISOString(), id);
+    if (!result.changes) return res.status(404).json({ error: 'Numerologist profile not found.' });
+    return res.json({ updated: true, active });
   });
 
   app.get('/api/admin/students', requireAdmin, (_req, res) => {
@@ -1001,6 +1508,212 @@ export function createApp() {
     return res.json({ enrollments: rows });
   });
 
+  app.get('/api/students/course-payment-requests', requireStudent, (req, res) => {
+    const requests = getDb().prepare(`
+      SELECT id, course_name AS courseName, amount_inr AS amountInr,
+        status, requested_at AS requestedAt, admin_note AS adminNote
+      FROM student_course_payment_requests
+      WHERE student_id = ?
+      ORDER BY requested_at DESC
+    `).all(req.student.id);
+    return res.json({ requests });
+  });
+
+  app.post('/api/students/course-payment-requests', requireStudent, async (req, res) => {
+    const courseName = String(req.body?.course || '').trim();
+    let catalog;
+    try {
+      catalog = getStudentCourseCatalog();
+    } catch (error) {
+      return res.status(503).json({ error: error.message });
+    }
+    const course = catalog.find((item) => item.title === courseName);
+    if (!course) return res.status(400).json({ error: 'Select a valid course.' });
+
+    const db = getDb();
+    if (db.prepare(`
+      SELECT 1 FROM student_course_enrollments
+      WHERE student_id = ? AND course_name = ?
+    `).get(req.student.id, courseName)) {
+      return res.status(409).json({ error: 'You already have access to this course.' });
+    }
+
+    let existing = db.prepare(`
+      SELECT id, status FROM student_course_payment_requests
+      WHERE student_id = ? AND course_name = ?
+    `).get(req.student.id, courseName);
+    const requestedAt = new Date().toISOString();
+    if (existing?.status === 'PENDING') {
+      return res.json({ id: existing.id, status: 'PENDING', alreadyRequested: true });
+    }
+    if (existing) {
+      db.prepare(`
+        UPDATE student_course_payment_requests
+        SET amount_inr = ?, status = 'PENDING', admin_note = NULL, requested_at = ?, reviewed_at = NULL
+        WHERE id = ?
+      `).run(course.priceInr, requestedAt, existing.id);
+    } else {
+      const inserted = db.prepare(`
+        INSERT INTO student_course_payment_requests
+          (student_id, course_name, amount_inr, status, requested_at)
+        VALUES (?, ?, ?, 'PENDING', ?)
+      `).run(req.student.id, courseName, course.priceInr, requestedAt);
+      existing = { id: Number(inserted.lastInsertRowid), status: 'PENDING' };
+    }
+
+    const notifications = await dispatchAdminNotifications({
+      relatedType: 'COURSE_PAYMENT_REQUEST',
+      relatedId: existing.id,
+      subject: `Manual course payment request: ${courseName}`,
+      summary: `${req.student.full_name} (${req.student.email}) requested access to ${courseName}. Guide price: ₹${course.priceInr}. Contact the student to arrange payment; access is not granted until an admin confirms receipt.`,
+      clientEmail: req.student.email,
+      clientName: req.student.full_name,
+    });
+    return res.status(201).json({
+      id: existing.id,
+      status: 'PENDING',
+      alreadyRequested: false,
+      notifications,
+    });
+  });
+
+  app.get('/api/students/wallet', requireStudent, (req, res) => {
+    const db = getDb();
+    const account = db.prepare(
+      'SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?'
+    ).get(req.student.id);
+    if (!account) {
+      db.prepare(
+        'INSERT INTO wallet_accounts (user_id, balance_paise, updated_at) VALUES (?, 0, ?)'
+      ).run(req.student.id, new Date().toISOString());
+    }
+    const transactions = db.prepare(`
+      SELECT id, type, amount_paise AS amountPaise, status, description,
+        payment_order_id AS paymentOrderId, created_at AS createdAt
+      FROM wallet_transactions
+      WHERE user_id = ?
+      ORDER BY id DESC
+      LIMIT 20
+    `).all(req.student.id);
+    const balance = account?.balancePaise || 0;
+    return res.json({ balancePaise: balance, transactions });
+  });
+
+  app.post('/api/students/wallet/recharge-order', requireStudent, async (req, res) => {
+    const amount = Number(req.body?.amount);
+    if (!Number.isInteger(amount) || amount < 500 || amount > 50000) {
+      return res.status(400).json({ error: 'Choose a recharge amount from ₹500 to ₹50,000.' });
+    }
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    if (!keyId || !secret || keyId.includes('Demo')) {
+      return res.status(503).json({ error: 'Razorpay is not configured. The wallet recharge cannot be opened yet.' });
+    }
+    const receipt = `WAL-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    try {
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amount * 100,
+          currency: 'INR',
+          receipt,
+          notes: {
+            purpose: 'wallet-recharge',
+            studentId: String(req.student.id),
+            email: req.student.email,
+          },
+        }),
+      });
+      const order = await response.json();
+      if (!response.ok || !order.id) {
+        return res.status(502).json({ error: order.error?.description || 'Could not start wallet recharge.' });
+      }
+      const db = getDb();
+      db.prepare(`
+        INSERT INTO wallet_transactions
+          (user_id, type, amount_paise, status, description, payment_order_id, created_at)
+        VALUES (?, 'CREDIT', ?, 'PENDING', 'Wallet recharge', ?, ?)
+      `).run(req.student.id, amount * 100, order.id, new Date().toISOString());
+      return res.status(201).json({ orderId: order.id, amount, currency: 'INR', razorpayKeyId: keyId });
+    } catch {
+      return res.status(502).json({ error: 'Could not connect to Razorpay.' });
+    }
+  });
+
+  app.post('/api/students/wallet/recharge/verify', requireStudent, async (req, res) => {
+    const { orderId, paymentId, signature } = req.body || {};
+    if (!orderId || !paymentId || !signature) {
+      return res.status(400).json({ error: 'Payment verification details are missing.' });
+    }
+    const settings = getSystemSettings();
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const expected = crypto.createHmac('sha256', secret || '').update(`${orderId}|${paymentId}`).digest();
+    const supplied = Buffer.from(String(signature), 'hex');
+    if (!secret || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+      return res.status(400).json({ error: 'Wallet payment signature verification failed.' });
+    }
+
+    try {
+      const auth = `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`;
+      const [paymentResponse, orderResponse] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth } }),
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { Authorization: auth } }),
+      ]);
+      const [payment, order] = await Promise.all([paymentResponse.json(), orderResponse.json()]);
+      if (!paymentResponse.ok || !orderResponse.ok || payment.status !== 'captured' ||
+        payment.order_id !== orderId || order.id !== orderId ||
+        order.notes?.purpose !== 'wallet-recharge' ||
+        order.notes?.studentId !== String(req.student.id) ||
+        payment.amount !== order.amount || payment.currency !== 'INR') {
+        return res.status(400).json({ error: 'Payment is not captured for this wallet recharge.' });
+      }
+      const db = getDb();
+      const pending = db.prepare(`
+        SELECT id, amount_paise AS amountPaise
+        FROM wallet_transactions
+        WHERE user_id = ? AND payment_order_id = ? AND status = 'PENDING'
+      `).get(req.student.id, orderId);
+      if (!pending) return res.status(409).json({ error: 'This recharge is already completed or could not be found.' });
+      if (pending.amountPaise !== order.amount) return res.status(400).json({ error: 'Recharge amount mismatch.' });
+
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const updated = db.prepare(`
+          UPDATE wallet_transactions
+          SET status = 'COMPLETED', payment_txn_id = ?
+          WHERE id = ? AND status = 'PENDING'
+        `).run(paymentId, pending.id);
+        if (updated.changes !== 1) {
+          db.exec('ROLLBACK');
+          return res.status(409).json({ error: 'This recharge has already been completed.' });
+        }
+        db.prepare(`
+          INSERT INTO wallet_accounts (user_id, balance_paise, updated_at)
+          VALUES (?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            balance_paise = balance_paise + excluded.balance_paise,
+            updated_at = excluded.updated_at
+        `).run(req.student.id, pending.amountPaise, new Date().toISOString());
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      const account = db.prepare(
+        'SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?'
+      ).get(req.student.id);
+      return res.json({ balancePaise: account.balancePaise });
+    } catch {
+      return res.status(502).json({ error: 'Could not verify wallet recharge.' });
+    }
+  });
+
   app.post('/api/students/active-course', requireStudent, (req, res) => {
     const courseName = String(req.body?.course || '').trim();
     const db = getDb();
@@ -1072,6 +1785,60 @@ export function createApp() {
       });
     } catch {
       return res.status(502).json({ error: 'Could not connect to Razorpay to start checkout.' });
+    }
+  });
+
+  app.post('/api/students/course-wallet-purchase', requireStudent, (req, res) => {
+    const courseName = String(req.body?.course || '').trim();
+    let catalog;
+    try { catalog = getStudentCourseCatalog(); }
+    catch (error) { return res.status(503).json({ error: error.message }); }
+    const selected = catalog.find((item) => item.title === courseName);
+    if (!selected) return res.status(400).json({ error: 'Select a valid course.' });
+
+    const db = getDb();
+    const transactionId = `wallet-course-${crypto.randomBytes(8).toString('hex')}`;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (db.prepare('SELECT 1 FROM student_course_enrollments WHERE student_id = ? AND course_name = ?')
+        .get(req.student.id, courseName)) {
+        db.exec('ROLLBACK');
+        return res.status(409).json({ error: 'You already have access to this course.' });
+      }
+      const account = db.prepare(
+        'SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?'
+      ).get(req.student.id);
+      const courseAmountPaise = selected.priceInr * 100;
+      if (!account || account.balancePaise < courseAmountPaise) {
+        db.exec('ROLLBACK');
+        return res.status(402).json({ error: 'Your wallet balance is not enough for this course. Recharge your wallet first.' });
+      }
+
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO student_course_enrollments
+          (student_id, course_name, enrolled_at, payment_id, order_id, amount_inr)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(req.student.id, courseName, now, transactionId, transactionId, selected.priceInr);
+      db.prepare(`
+        UPDATE wallet_accounts SET balance_paise = balance_paise - ?, updated_at = ?
+        WHERE user_id = ?
+      `).run(courseAmountPaise, now, req.student.id);
+      db.prepare(`
+        INSERT INTO wallet_transactions
+          (user_id, type, amount_paise, status, description, payment_txn_id, created_at)
+        VALUES (?, 'DEBIT', ?, 'COMPLETED', ?, ?, ?)
+      `).run(req.student.id, courseAmountPaise, `Course purchase: ${courseName}`, transactionId, now);
+      db.prepare('UPDATE portal_users SET course_interest = ? WHERE id = ?')
+        .run(courseName, req.student.id);
+      db.exec('COMMIT');
+      const updatedAccount = db.prepare(
+        'SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?'
+      ).get(req.student.id);
+      return res.status(201).json({ course: courseName, balancePaise: updatedAccount.balancePaise });
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
     }
   });
 
@@ -1254,6 +2021,315 @@ export function createApp() {
     }
   });
 
+  app.post('/api/customers/register', (req, res) => {
+    const name = String(req.body?.fullName || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const phone = String(req.body?.phone || '').replace(/\D/g, '');
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (name.length < 2 || name.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^\d{10}$/.test(phone) || password.length < 8) {
+      return res.status(400).json({ error: 'Enter your name, a valid email, 10-digit phone, and password with at least 8 characters.' });
+    }
+    if (!STUDENT_SESSION_SECRET) {
+      return res.status(503).json({ error: 'Customer sign-up is temporarily unavailable because the session secret is not configured.' });
+    }
+    const db = getDb();
+    if (db.prepare('SELECT id FROM portal_users WHERE email = ?').get(email)) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please sign in with that account.' });
+    }
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const now = new Date().toISOString();
+      const created = db.prepare(`
+        INSERT INTO portal_users
+          (full_name, email, phone, password_hash, role, created_at, email_verified)
+        VALUES (?, ?, ?, ?, 'CUSTOMER', ?, 1)
+      `).run(name, email, phone, hashStudentPassword(password), now);
+      const customerId = Number(created.lastInsertRowid);
+      db.prepare(`
+        INSERT INTO wallet_accounts (user_id, balance_paise, updated_at) VALUES (?, 0, ?)
+      `).run(customerId, now);
+      const token = createPortalToken(customerId, 'CUSTOMER');
+      db.exec('COMMIT');
+      return res.status(201).json({
+        token,
+        customer: { id: customerId, full_name: name, email, phone, role: 'CUSTOMER' },
+      });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* No transaction remained open. */ }
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({ error: 'An account with this email already exists. Please sign in.' });
+      }
+      console.error('Customer registration failed:', error);
+      return res.status(500).json({ error: 'Could not create the customer account.' });
+    }
+  });
+
+  app.post('/api/customers/login', (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!email || !password) return res.status(400).json({ error: 'Enter your email and password.' });
+    const customer = getDb().prepare(`
+      SELECT id, full_name, email, phone, password_hash
+      FROM portal_users WHERE email = ? AND role = 'CUSTOMER'
+    `).get(email);
+    if (!customer || !verifyStudentPassword(password, customer.password_hash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    try {
+      const token = createPortalToken(Number(customer.id), 'CUSTOMER');
+      return res.json({
+        token,
+        customer: {
+          id: Number(customer.id),
+          full_name: customer.full_name,
+          email: customer.email,
+          phone: customer.phone,
+          role: 'CUSTOMER',
+        },
+      });
+    } catch (error) {
+      console.error('Customer login session error:', error);
+      return res.status(503).json({ error: 'Customer login is temporarily unavailable.' });
+    }
+  });
+
+  app.get('/api/customers/wallet', requireCustomer, (req, res) => {
+    const db = getDb();
+    const account = db.prepare(
+      'SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?'
+    ).get(req.customer.id);
+    if (!account) {
+      db.prepare('INSERT INTO wallet_accounts (user_id, balance_paise, updated_at) VALUES (?, 0, ?)')
+        .run(req.customer.id, new Date().toISOString());
+    }
+    const transactions = db.prepare(`
+      SELECT id, type, amount_paise AS amountPaise, status, description, created_at AS createdAt
+      FROM wallet_transactions WHERE user_id = ? ORDER BY id DESC LIMIT 20
+    `).all(req.customer.id);
+    return res.json({ balancePaise: account?.balancePaise || 0, transactions });
+  });
+
+  app.post('/api/customers/wallet/recharge-order', requireCustomer, async (req, res) => {
+    const amount = Number(req.body?.amount);
+    if (!Number.isInteger(amount) || amount < 500 || amount > 50000) {
+      return res.status(400).json({ error: 'Choose a recharge amount from ₹500 to ₹50,000.' });
+    }
+    const settings = getSystemSettings();
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    if (!keyId || !secret || keyId.includes('Demo')) {
+      return res.status(503).json({ error: 'Razorpay is not configured. Customer wallet recharge is unavailable.' });
+    }
+    const receipt = `CUSWAL-${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    try {
+      const response = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amount * 100,
+          currency: 'INR',
+          receipt,
+          notes: { purpose: 'customer-wallet-recharge', customerId: String(req.customer.id), email: req.customer.email },
+        }),
+      });
+      const order = await response.json();
+      if (!response.ok || !order.id) {
+        return res.status(502).json({ error: order.error?.description || 'Could not start wallet recharge.' });
+      }
+      getDb().prepare(`
+        INSERT INTO wallet_transactions
+          (user_id, type, amount_paise, status, description, payment_order_id, created_at)
+        VALUES (?, 'CREDIT', ?, 'PENDING', 'Customer wallet recharge', ?, ?)
+      `).run(req.customer.id, amount * 100, order.id, new Date().toISOString());
+      return res.status(201).json({ orderId: order.id, amount, currency: 'INR', razorpayKeyId: keyId });
+    } catch {
+      return res.status(502).json({ error: 'Could not connect to Razorpay.' });
+    }
+  });
+
+  app.post('/api/customers/wallet/recharge/verify', requireCustomer, async (req, res) => {
+    const { orderId, paymentId, signature } = req.body || {};
+    if (!orderId || !paymentId || !signature) {
+      return res.status(400).json({ error: 'Payment verification details are missing.' });
+    }
+    const settings = getSystemSettings();
+    const secret = settings.RAZORPAY_KEY_SECRET;
+    const keyId = settings.RAZORPAY_KEY_ID;
+    const expected = crypto.createHmac('sha256', secret || '').update(`${orderId}|${paymentId}`).digest();
+    const supplied = Buffer.from(String(signature), 'hex');
+    if (!secret || supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+      return res.status(400).json({ error: 'Wallet payment signature verification failed.' });
+    }
+    try {
+      const auth = `Basic ${Buffer.from(`${keyId}:${secret}`).toString('base64')}`;
+      const [paymentResponse, orderResponse] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, { headers: { Authorization: auth } }),
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, { headers: { Authorization: auth } }),
+      ]);
+      const [payment, order] = await Promise.all([paymentResponse.json(), orderResponse.json()]);
+      if (!paymentResponse.ok || !orderResponse.ok || payment.status !== 'captured' ||
+        payment.order_id !== orderId || order.id !== orderId ||
+        order.notes?.purpose !== 'customer-wallet-recharge' ||
+        order.notes?.customerId !== String(req.customer.id) ||
+        payment.amount !== order.amount || payment.currency !== 'INR') {
+        return res.status(400).json({ error: 'Payment is not captured for this customer wallet recharge.' });
+      }
+      const db = getDb();
+      const pending = db.prepare(`
+        SELECT id, amount_paise AS amountPaise FROM wallet_transactions
+        WHERE user_id = ? AND payment_order_id = ? AND status = 'PENDING'
+      `).get(req.customer.id, orderId);
+      if (!pending) return res.status(409).json({ error: 'This recharge is already completed or could not be found.' });
+      if (pending.amountPaise !== order.amount) return res.status(400).json({ error: 'Recharge amount mismatch.' });
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const updated = db.prepare(`
+          UPDATE wallet_transactions SET status = 'COMPLETED', payment_txn_id = ?
+          WHERE id = ? AND status = 'PENDING'
+        `).run(paymentId, pending.id);
+        if (updated.changes !== 1) {
+          db.exec('ROLLBACK');
+          return res.status(409).json({ error: 'This recharge has already been completed.' });
+        }
+        db.prepare(`
+          INSERT INTO wallet_accounts (user_id, balance_paise, updated_at) VALUES (?, ?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET
+            balance_paise = balance_paise + excluded.balance_paise,
+            updated_at = excluded.updated_at
+        `).run(req.customer.id, pending.amountPaise, new Date().toISOString());
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      const account = db.prepare('SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?')
+        .get(req.customer.id);
+      return res.json({ balancePaise: account.balancePaise });
+    } catch {
+      return res.status(502).json({ error: 'Could not verify wallet recharge.' });
+    }
+  });
+
+  app.post('/api/customers/wallet/book', requireCustomer, async (req, res) => {
+    const {
+      serviceId,
+      clientType = 'B2C',
+      slotDate,
+      slotTime,
+      dob = '',
+      notes = '',
+      requestId,
+      packageId: requestedPackageId = '',
+    } = req.body || {};
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(requestId || ''))) {
+      return res.status(400).json({ error: 'A valid booking request ID is required.' });
+    }
+    const service = SERVICES.find((item) => item.id === String(serviceId || '').trim());
+    if (!service || typeof slotDate !== 'string' || typeof slotTime !== 'string' ||
+      !slotDate.trim() || !slotTime.trim() ||
+      !['B2C', 'B2B'].includes(clientType) ||
+      (dob && typeof dob !== 'string') || (notes && typeof notes !== 'string')) {
+      return res.status(400).json({ error: 'Choose a valid consultation and available time slot.' });
+    }
+    if (service.priceInr <= 0) {
+      return res.status(400).json({ error: 'Free consultations do not need wallet payment.' });
+    }
+    const packageId = String(requestedPackageId || '').trim().toLowerCase();
+    let selectedPackage = null;
+    if (packageId) {
+      if (service.id !== 'marriage-horoscope-compatibility' || !isMarriageCompatibilityPlanId(packageId)) {
+        return res.status(400).json({ error: 'Select a valid package for this consultation.' });
+      }
+      selectedPackage = MARRIAGE_COMPATIBILITY_PRICING[packageId];
+    }
+    const amount = selectedPackage?.standardPriceInr ?? service.priceInr;
+    const serviceTitle = selectedPackage ? `${service.title} — ${selectedPackage.name} Package` : service.title;
+    const referenceCode = `NNN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const transactionId = `WALLET-${crypto.randomBytes(8).toString('hex')}`;
+    const db = getDb();
+    db.exec('BEGIN IMMEDIATE');
+    let bookingId;
+    try {
+      const previous = db.prepare(`
+        SELECT b.id, b.reference_code AS referenceCode, b.service_title AS serviceTitle,
+          b.slot_date AS slotDate, b.slot_time AS slotTime, b.amount, b.currency,
+          b.payment_order_id AS orderId, b.payment_status AS paymentStatus
+        FROM customer_wallet_booking_requests r
+        JOIN bookings b ON b.id = r.booking_id
+        WHERE r.user_id = ? AND r.request_id = ?
+      `).get(req.customer.id, requestId);
+      if (previous) {
+        db.exec('COMMIT');
+        const account = db.prepare('SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?')
+          .get(req.customer.id);
+        return res.json({
+          booking: { ...previous, gateway: 'wallet' },
+          balancePaise: account.balancePaise,
+        });
+      }
+      if (!isBookableSlot(db, slotDate, slotTime)) {
+        db.exec('ROLLBACK');
+        return res.status(400).json({ error: 'That consultation slot is no longer available. Please choose another slot.' });
+      }
+      const account = db.prepare('SELECT balance_paise FROM wallet_accounts WHERE user_id = ?')
+        .get(req.customer.id);
+      if (!account || account.balance_paise < amount * 100) {
+        db.exec('ROLLBACK');
+        return res.status(402).json({ error: 'Your wallet balance is not enough for this consultation. Recharge your wallet first.' });
+      }
+      const now = new Date().toISOString();
+      const booking = db.prepare(`
+        INSERT INTO bookings
+          (reference_code, full_name, email, phone, dob, service_id, service_title, client_type,
+           slot_date, slot_time, amount, currency, payment_gateway, payment_status,
+           payment_order_id, payment_txn_id, notes, created_at, appointment_status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INR', 'wallet', 'PAID', ?, ?, ?, ?, 'CONFIRMED')
+      `).run(
+        referenceCode, req.customer.full_name, req.customer.email, req.customer.phone || '',
+        String(dob || '').trim().slice(0, 20), service.id, serviceTitle, clientType, slotDate, slotTime,
+        amount, transactionId, transactionId, String(notes || '').trim().slice(0, 2000), now,
+      );
+      bookingId = Number(booking.lastInsertRowid);
+      db.prepare(`
+        INSERT INTO customer_wallet_booking_requests (user_id, request_id, booking_id, created_at)
+        VALUES (?, ?, ?, ?)
+      `).run(req.customer.id, requestId, bookingId, now);
+      db.prepare('UPDATE wallet_accounts SET balance_paise = balance_paise - ?, updated_at = ? WHERE user_id = ?')
+        .run(amount * 100, now, req.customer.id);
+      db.prepare(`
+        INSERT INTO wallet_transactions
+          (user_id, type, amount_paise, status, description, payment_txn_id, created_at)
+        VALUES (?, 'DEBIT', ?, 'COMPLETED', ?, ?, ?)
+      `).run(req.customer.id, amount * 100, `Consultation booking: ${serviceTitle}`, transactionId, now);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      console.error('Customer wallet booking failed:', error);
+      return res.status(500).json({ error: 'Could not complete the wallet booking.' });
+    }
+    const notifications = await dispatchAdminNotifications({
+      relatedType: 'BOOKING',
+      relatedId: bookingId,
+      subject: `Wallet Booking Paid: ${referenceCode}`,
+      summary: `${req.customer.full_name} booked "${serviceTitle}" on ${slotDate} at ${slotTime} using their wallet.`,
+      clientEmail: req.customer.email,
+      clientPhone: req.customer.phone || undefined,
+      clientName: req.customer.full_name,
+    });
+    const account = db.prepare('SELECT balance_paise AS balancePaise FROM wallet_accounts WHERE user_id = ?')
+      .get(req.customer.id);
+    return res.status(201).json({
+      booking: { id: bookingId, referenceCode, serviceTitle, slotDate, slotTime, amount, currency: 'INR', gateway: 'wallet', orderId: transactionId, paymentStatus: 'PAID' },
+      balancePaise: account.balancePaise,
+      notifications,
+    });
+  });
+
   app.get('/api/students/progress', requireStudent, (req, res) => {
     const courseName = String(req.query.course || req.student.course_interest || '').trim();
     const enrolled = getDb().prepare(`
@@ -1390,7 +2466,7 @@ export function createApp() {
     const code = String(crypto.randomInt(100000, 999999));
     const expiresAt = Date.now() + 5 * 60 * 1000;
     const now = new Date().toISOString();
-    getDb()
+    const otpInsert = getDb()
       .prepare(
         'INSERT INTO otp_codes (phone, code, expires_at, verified, created_at) VALUES (?, ?, ?, 0, ?)'
       )
@@ -1398,15 +2474,22 @@ export function createApp() {
 
     const smsResult = await sendRealSms({
       to: cleaned,
-      message: `Your Nagaika, Nakuli, Nakshatra Numerology verification code is: ${code}. Valid for 5 minutes.`,
+      message: `Your Garuda Nakuli & Nakshatra Numerology verification code is: ${code}. Valid for 5 minutes.`,
     });
+
+    if (process.env.NODE_ENV === 'production' && !smsResult.sent) {
+      getDb().prepare('DELETE FROM otp_codes WHERE id = ?').run(otpInsert.lastInsertRowid);
+      return res.status(503).json({
+        error: 'SMS delivery is not configured or is temporarily unavailable. Please try again later.',
+      });
+    }
 
     return res.json({
       message: 'Verification OTP generated.',
       phone: cleaned,
       expiresInSeconds: 300,
       deliveryMode: smsResult.mode,
-      demoOtp: code,
+      ...(process.env.NODE_ENV === 'production' ? {} : { demoOtp: code }),
     });
   });
 
@@ -1444,6 +2527,7 @@ export function createApp() {
       clientType = 'B2C',
       dob = '',
       queryMessage,
+      compatibilityOfferRequested = false,
     } = req.body || {};
     if (!fullName || String(fullName).trim().length < 2) {
       return res.status(400).json({ error: 'Full Name is required.' });
@@ -1462,23 +2546,84 @@ export function createApp() {
     }
     const db = getDb();
     const now = new Date().toISOString();
-    const info = db
-      .prepare(
-        `INSERT INTO enquiries
-         (full_name, email, phone, otp_verified, service_category, client_type, dob, query_message, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`
-      )
-      .run(
-        String(fullName).trim(),
-        String(email).trim(),
-        String(phone).trim(),
-        otpVerified ? 1 : 0,
-        String(serviceCategory).trim(),
-        String(clientType).trim(),
-        String(dob || '').trim(),
-        String(queryMessage).trim(),
-        now
-      );
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedPhone = normalizeCompatibilityOfferPhone(phone);
+    let info;
+    if (compatibilityOfferRequested === true) {
+      if (!String(serviceCategory).toLowerCase().includes('marriage compatibility')) {
+        return res.status(400).json({ error: 'The compatibility offer can only be requested for marriage compatibility.' });
+      }
+      const settings = getSystemSettings();
+      const expiresOn =
+        settings[COMPATIBILITY_OFFER_EXPIRY_SETTING] ||
+        MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE;
+      const expiryTimestamp = getDateOnlyExpiryTimestamp(expiresOn);
+      if (expiryTimestamp === null) {
+        console.error('Marriage compatibility offer expiry date is invalid:', expiresOn);
+        return res.status(500).json({ error: 'The compatibility offer is temporarily unavailable.' });
+      }
+      if (expiryTimestamp < Date.now()) {
+        return res.status(410).json({ error: 'The compatibility offer has expired.' });
+      }
+
+      try {
+        db.exec('BEGIN IMMEDIATE');
+        info = db.prepare(
+          `INSERT INTO enquiries
+           (full_name, email, phone, otp_verified, service_category, client_type, dob, query_message, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`
+        ).run(
+          String(fullName).trim(),
+          String(email).trim(),
+          String(phone).trim(),
+          otpVerified ? 1 : 0,
+          String(serviceCategory).trim(),
+          String(clientType).trim(),
+          String(dob || '').trim(),
+          String(queryMessage).trim(),
+          now
+        );
+        db.prepare(`
+          INSERT INTO compatibility_offer_requests
+            (normalized_email, normalized_phone, enquiry_id, expires_at, created_at)
+          VALUES (?, ?, ?, ?, ?)
+        `).run(
+          normalizedEmail,
+          normalizedPhone,
+          Number(info.lastInsertRowid),
+          expiresOn,
+          now
+        );
+        db.exec('COMMIT');
+      } catch (error) {
+        try { db.exec('ROLLBACK'); } catch {}
+        if (String(error.message).includes('UNIQUE constraint failed')) {
+          return res.status(409).json({
+            error: 'The 50% offer can only be requested once per email address and phone number.',
+          });
+        }
+        console.error('Compatibility offer request failed:', error);
+        return res.status(500).json({ error: 'Unable to submit the compatibility offer request.' });
+      }
+    } else {
+      info = db
+        .prepare(
+          `INSERT INTO enquiries
+           (full_name, email, phone, otp_verified, service_category, client_type, dob, query_message, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?)`
+        )
+        .run(
+          String(fullName).trim(),
+          String(email).trim(),
+          String(phone).trim(),
+          otpVerified ? 1 : 0,
+          String(serviceCategory).trim(),
+          String(clientType).trim(),
+          String(dob || '').trim(),
+          String(queryMessage).trim(),
+          now
+        );
+    }
 
     const enquiryId = Number(info.lastInsertRowid);
     const notifications = await dispatchAdminNotifications({
@@ -1507,24 +2652,79 @@ export function createApp() {
     });
   });
 
-  app.post('/api/payments/create-order', async (req, res) => {
+  app.post('/api/kundali/match', (req, res) => {
+    let groomBirthDateTime;
+    let brideBirthDateTime;
+    try {
+      groomBirthDateTime = parseLocalBirthDateTime(req.body?.groom);
+      brideBirthDateTime = parseLocalBirthDateTime(req.body?.bride);
+    } catch (error) {
+      return res.status(400).json({
+        error: error instanceof Error ? error.message : 'Enter valid birth details.',
+      });
+    }
+
+    try {
+      // Ashtakoota scores use geocentric Moon placements; location-dependent chart results are not returned.
+      const observer = new Observer(0, 0, 0);
+      const config = { ayanamsa: 'lahiri', houseSystem: 'whole_sign' };
+      const groom = getKundli(groomBirthDateTime, observer, config);
+      const bride = getKundli(brideBirthDateTime, observer, config);
+      const match = matchKundli(groom, bride);
+
+      return res.json({
+        system: 'Ashtakoota Guna Milan',
+        ayanamsa: 'Lahiri',
+        score: match.ashtakoot.totalScore,
+        maxScore: 36,
+        groomMoon: {
+          rashi: groom.planets.Moon.rashiName,
+          nakshatra: groom.planets.Moon.nakshatra,
+        },
+        brideMoon: {
+          rashi: bride.planets.Moon.rashiName,
+          nakshatra: bride.planets.Moon.nakshatra,
+        },
+        kootas: match.ashtakoot.kootas.map((koota) => ({
+          name: koota.name,
+          score: koota.score,
+          maxScore: koota.maxScore,
+          groom: koota.boy,
+          bride: koota.girl,
+          details: koota.description,
+          area: koota.area,
+        })),
+      });
+    } catch (error) {
+      console.error('Kundali Ashtakoota calculation failed:', error);
+      return res.status(500).json({
+        error: 'Could not calculate the Guna Milan score. Please verify the birth details and try again.',
+      });
+    }
+  });
+
+  app.post('/api/bookings/manual', async (req, res) => {
     const {
       fullName,
       email,
       phone,
       dob = '',
       serviceId,
+      packageId: requestedPackageId = '',
       clientType = 'B2C',
       slotDate,
       slotTime,
-      gateway = 'razorpay',
       notes = '',
     } = req.body || {};
 
-    if (!fullName || !email || !phone || !serviceId || !slotDate || !slotTime) {
+    if (!fullName || !email || !phone || !serviceId ||
+        typeof slotDate !== 'string' || typeof slotTime !== 'string' || !slotDate || !slotTime) {
       return res.status(400).json({
         error: 'Name, email, phone, service, date, and time slot are required.',
       });
+    }
+    if (!isBookableSlot(getDb(), slotDate, slotTime)) {
+      return res.status(409).json({ error: 'That consultation slot is unavailable. Please choose another time.' });
     }
 
     const service = SERVICES.find((s) => s.id === serviceId);
@@ -1532,88 +2732,73 @@ export function createApp() {
       return res.status(404).json({ error: 'Selected consultation service was not found.' });
     }
 
-    const normalizedGateway = String(gateway).toLowerCase();
-    if (!['razorpay', 'hardship_waiver'].includes(normalizedGateway)) {
-      return res.status(400).json({
-        error: 'Only Razorpay and the free hardship waiver are currently available.',
-      });
+    const packageId = String(requestedPackageId || '').trim().toLowerCase();
+    let selectedPackage = null;
+    if (packageId) {
+      if (
+        service.id !== 'marriage-horoscope-compatibility' ||
+        !isMarriageCompatibilityPlanId(packageId)
+      ) {
+        return res.status(400).json({ error: 'Select a valid package for this service.' });
+      }
+      selectedPackage = MARRIAGE_COMPATIBILITY_PRICING[packageId];
     }
+    const bookingServiceTitle = selectedPackage
+      ? `${service.title} — ${selectedPackage.name} Package`
+      : service.title;
 
-    const isFree = service.priceInr === 0 || normalizedGateway === 'hardship_waiver';
+    const isFree = service.priceInr === 0;
     const currency = 'INR';
-    const amount = isFree ? 0 : service.priceInr;
+    const amount = isFree
+      ? 0
+      : selectedPackage?.standardPriceInr ?? service.priceInr;
     const referenceCode = `NNN-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
     let orderId = isFree ? `WAIVER-${crypto.randomBytes(4).toString('hex').toUpperCase()}` : '';
-    let razorpayKeyId;
-
-    if (!isFree) {
-      const settings = getSystemSettings();
-      razorpayKeyId = settings.RAZORPAY_KEY_ID;
-      const razorpaySecret = settings.RAZORPAY_KEY_SECRET;
-      if (!razorpayKeyId || !razorpaySecret || razorpayKeyId.includes('Demo')) {
-        return res.status(503).json({
-          error: 'Razorpay is not configured. Add live Razorpay keys in Admin Settings.',
-        });
-      }
-      try {
-        const response = await fetch('https://api.razorpay.com/v1/orders', {
-          method: 'POST',
-          headers: {
-            Authorization: `Basic ${Buffer.from(`${razorpayKeyId}:${razorpaySecret}`).toString('base64')}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            amount: Math.round(amount * 100),
-            currency,
-            receipt: referenceCode,
-            notes: { customer: String(fullName).trim(), service: service.title },
-          }),
-        });
-        const result = await response.json();
-        if (!response.ok || !result.id) {
-          return res.status(502).json({
-            error: result.error?.description || 'Razorpay could not create the payment order.',
-          });
-        }
-        orderId = result.id;
-      } catch {
-        return res.status(502).json({ error: 'Could not connect to Razorpay. Please try again.' });
-      }
-    }
-
-    const paymentStatus = isFree ? 'WAIVED_CONFIRMED' : 'ORDER_CREATED';
+    const paymentStatus = isFree ? 'WAIVED_CONFIRMED' : 'AWAITING_PAYMENT';
     const now = new Date().toISOString();
 
     const db = getDb();
-    const result = db
-      .prepare(
+    db.exec('BEGIN IMMEDIATE');
+    let bookingId;
+    try {
+      if (!isBookableSlot(db, String(slotDate), String(slotTime))) {
+        db.exec('ROLLBACK');
+        return res.status(409).json({ error: 'That consultation slot has just been booked. Please choose another time.' });
+      }
+      const result = db.prepare(
         `INSERT INTO bookings
          (reference_code, full_name, email, phone, dob, service_id, service_title, client_type,
-          slot_date, slot_time, amount, currency, payment_gateway, payment_status, payment_order_id, payment_txn_id, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+          slot_date, slot_time, amount, currency, payment_gateway, payment_status, payment_order_id,
+          payment_txn_id, notes, created_at, appointment_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
         referenceCode,
         String(fullName).trim(),
         String(email).trim(),
         String(phone).trim(),
         String(dob || '').trim(),
         service.id,
-        service.title,
+        bookingServiceTitle,
         String(clientType),
         String(slotDate),
         String(slotTime),
         amount,
         currency,
-        isFree ? 'hardship_waiver' : normalizedGateway,
+        isFree ? 'hardship_waiver' : 'manual',
         paymentStatus,
-        orderId,
+        orderId || null,
         isFree ? `FREE-${referenceCode}` : null,
         String(notes || '').trim(),
-        now
+        now,
+        isFree ? 'CONFIRMED' : 'PENDING_PAYMENT'
       );
-
-    const bookingId = Number(result.lastInsertRowid);
+      bookingId = Number(result.lastInsertRowid);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      console.error('Consultation booking could not reserve its slot:', error);
+      return res.status(500).json({ error: 'Could not reserve the selected consultation slot.' });
+    }
 
     let notifications = null;
     if (isFree) {
@@ -1621,9 +2806,17 @@ export function createApp() {
         relatedType: 'BOOKING',
         relatedId: bookingId,
         subject: `Compassion Consultation Confirmed: ${referenceCode}`,
-        summary: `${fullName} reserved a Free Compassion Session for "${service.title}" on ${slotDate} at ${slotTime}.`,
+        summary: `${fullName} reserved a Free Compassion Session for "${bookingServiceTitle}" on ${slotDate} at ${slotTime}.`,
         clientEmail: email,
-        clientPhone: phone,
+        clientName: fullName,
+      });
+    } else {
+      notifications = await dispatchAdminNotifications({
+        relatedType: 'BOOKING_REQUEST',
+        relatedId: bookingId,
+        subject: `New consultation request: ${referenceCode}`,
+        summary: `${fullName} requested "${bookingServiceTitle}" on ${slotDate} at ${slotTime}. Fee: ₹${amount}. Payment has not been received; please contact the customer to arrange payment.`,
+        clientEmail: email,
         clientName: fullName,
       });
     }
@@ -1632,15 +2825,14 @@ export function createApp() {
       booking: {
         id: bookingId,
         referenceCode,
-        serviceTitle: service.title,
+        serviceTitle: bookingServiceTitle,
         slotDate,
         slotTime,
         amount,
         currency,
-        gateway: isFree ? 'hardship_waiver' : normalizedGateway,
-        orderId,
+        gateway: isFree ? 'hardship_waiver' : 'manual',
+        orderId: orderId || undefined,
         paymentStatus,
-        razorpayKeyId: normalizedGateway === 'razorpay' ? razorpayKeyId : undefined,
       },
       notifications,
     });
@@ -1663,6 +2855,9 @@ export function createApp() {
 
     if (booking.payment_gateway !== 'razorpay') {
       return res.status(400).json({ error: 'This payment gateway cannot be verified here.' });
+    }
+    if (booking.appointment_status === 'CANCELLED') {
+      return res.status(409).json({ error: 'This booking was cancelled. Please contact support if you completed a payment.' });
     }
     if (!paymentId || !signature) {
       return res.status(400).json({ error: 'Razorpay payment verification details are required.' });
@@ -1710,11 +2905,21 @@ export function createApp() {
     }
 
     const txnId = String(paymentId);
-    db.prepare('UPDATE bookings SET payment_status = ?, payment_txn_id = ? WHERE id = ?').run(
+    const confirmation = db.prepare(`
+      UPDATE bookings
+      SET payment_status = ?, payment_txn_id = ?, appointment_status = ?
+      WHERE id = ? AND appointment_status != 'CANCELLED'
+    `).run(
       'PAID',
       txnId,
+      'CONFIRMED',
       booking.id
     );
+    if (confirmation.changes !== 1) {
+      return res.status(409).json({
+        error: 'This booking was cancelled while payment was being verified. Please contact support.',
+      });
+    }
 
     const notifications = await dispatchAdminNotifications({
       relatedType: 'BOOKING',
@@ -1801,10 +3006,50 @@ export function createApp() {
     });
   });
 
-  app.post('/api/students/register', (_req, res) => {
-    return res.status(410).json({
-      error: 'Student accounts are created after successful course payment. Start from course checkout.',
-    });
+  app.post('/api/students/register', (req, res) => {
+    const name = String(req.body?.fullName || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const phone = String(req.body?.phone || '').replace(/\D/g, '');
+    const course = String(req.body?.course || '').trim();
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{10}$/.test(phone) || !Object.hasOwn(STUDENT_COURSE_CATALOG, course) || password.length < 8) {
+      return res.status(400).json({ error: 'Enter your name, valid email, 10-digit phone, select a course, and use a password with at least 8 characters.' });
+    }
+    if (!STUDENT_SESSION_SECRET) {
+      return res.status(503).json({ error: 'Student sign-up is temporarily unavailable because the session secret is not configured.' });
+    }
+
+    const db = getDb();
+    if (db.prepare("SELECT id FROM portal_users WHERE email = ? AND role = 'STUDENT'").get(email)) {
+      return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+    }
+
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      const now = new Date().toISOString();
+      const result = db.prepare(`INSERT INTO portal_users
+        (full_name, email, phone, password_hash, role, created_at, email_verified, course_interest)
+        VALUES (?, ?, ?, ?, 'STUDENT', ?, 1, ?)`)
+        .run(name, email, phone, hashStudentPassword(password), now, course);
+      const studentId = Number(result.lastInsertRowid);
+      db.prepare('INSERT OR IGNORE INTO student_profiles (user_id) VALUES (?)').run(studentId);
+      const token = createStudentToken(studentId);
+      db.exec('COMMIT');
+      return res.status(201).json({
+        success: true,
+        token,
+        student: { id: studentId, full_name: name, email, phone, course_interest: course, role: 'STUDENT' },
+        message: 'Your student account is ready. Course enrollment and payment can be completed later.',
+      });
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* No transaction remained open. */ }
+      if (String(error?.message || '').includes('UNIQUE constraint failed')) {
+        return res.status(409).json({ error: 'An account with this email already exists. Please log in.' });
+      }
+      console.error('Student registration failed:', error);
+      return res.status(500).json({ error: 'Could not create the student account. Please try again.' });
+    }
   });
 
   app.get('/api/students/verify', (req, res) => {

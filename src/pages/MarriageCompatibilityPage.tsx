@@ -2,14 +2,12 @@ import { useEffect, useState, type SyntheticEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
-  Building2,
   Calculator,
   Check,
   ChevronDown,
   FileText,
   Heart,
   HeartHandshake,
-  Languages,
   MessageSquarePlus,
   Share2,
   ShieldCheck,
@@ -18,6 +16,13 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import {
+  calculateDateNumbers,
+  getDateParts,
+} from '../../shared/numerology.js';
+import {
+  MARRIAGE_COMPATIBILITY_PRICING,
+} from '../../shared/pricing.js';
 
 type PlanTier = 'basic' | 'advanced' | 'elite';
 type ConsultationMode = 'online_session' | 'report_only';
@@ -58,66 +63,55 @@ const INCLUDED_SERVICES: Array<{
   advanced: boolean;
   elite: boolean;
 }> = [
-  { name: 'Astrology Report', basic: true, advanced: true, elite: true },
-  { name: 'Numerology Report', basic: true, advanced: true, elite: true },
-  { name: 'Kundali Analysis', basic: true, advanced: true, elite: true },
-  { name: 'Horoscope Matching', basic: true, advanced: true, elite: true },
-  { name: 'Gana Analysis', basic: true, advanced: true, elite: true },
-  { name: 'Nakshatra Analysis', basic: true, advanced: true, elite: true },
-  { name: 'Financial Report', basic: true, advanced: true, elite: true },
-  { name: 'Financial Score', basic: true, advanced: true, elite: true },
-  { name: 'Lo Shu Grid Analysis', basic: true, advanced: true, elite: true },
-  { name: 'Loan Analysis', basic: false, advanced: true, elite: true },
-  { name: 'Private Loan Analysis', basic: false, advanced: true, elite: true },
-  { name: 'Bank Loan Analysis', basic: false, advanced: true, elite: true },
-  { name: 'Detailed Financial Interpretation', basic: false, advanced: false, elite: true },
-  { name: 'Expanded Compatibility Report', basic: false, advanced: false, elite: true },
-  { name: 'Company Name Rating Analysis', basic: false, advanced: false, elite: true },
-  { name: 'Multiple Language Report Options', basic: false, advanced: false, elite: true },
+  { name: 'Partner birth details review', basic: true, advanced: true, elite: true },
+  { name: 'Traditional horoscope matching discussion', basic: true, advanced: true, elite: true },
+  { name: 'Numerology and Lo Shu interpretation', basic: true, advanced: true, elite: true },
+  { name: 'Written compatibility summary', basic: true, advanced: true, elite: true },
+  { name: 'Relationship themes and timing discussion', basic: false, advanced: true, elite: true },
+  { name: 'Personalized compatibility PDF', basic: false, advanced: true, elite: true },
+  { name: 'Expanded compatibility PDF', basic: false, advanced: false, elite: true },
+  { name: 'Priority follow-up questions', basic: false, advanced: false, elite: true },
 ];
 
 const PLANS: CompatibilityPlan[] = [
   {
     id: 'basic',
-    name: 'Basic',
+    name: MARRIAGE_COMPATIBILITY_PRICING.basic.name,
     subtitle: 'Essential Marriage Compatibility & Core Numerology',
     duration: '30 mins + Summary Note',
-    normalPriceInr: 50000,
-    womenPriceInr: 25000,
+    normalPriceInr: MARRIAGE_COMPATIBILITY_PRICING.basic.standardPriceInr,
+    womenPriceInr: MARRIAGE_COMPATIBILITY_PRICING.basic.womenOfferPriceInr,
     highlights: [
       'Astrology, Numerology & Kundali review',
       'Horoscope matching, Gana & Nakshatra fit',
-      'Financial score & Lo Shu Grid baseline',
-      'Women 50% Offer eligible upon verification',
+      'Lo Shu Grid and a written summary',
     ],
   },
   {
     id: 'advanced',
-    name: 'Advanced',
-    subtitle: 'Detailed Compatibility, Dasha & Loan Synergy',
+    name: MARRIAGE_COMPATIBILITY_PRICING.advanced.name,
+    subtitle: 'Detailed Compatibility Review with a Personalized PDF',
     duration: '45 mins + Compatibility Chart',
-    normalPriceInr: 100000,
-    womenPriceInr: 50000,
+    normalPriceInr: MARRIAGE_COMPATIBILITY_PRICING.advanced.standardPriceInr,
+    womenPriceInr: MARRIAGE_COMPATIBILITY_PRICING.advanced.womenOfferPriceInr,
     highlighted: true,
     highlights: [
       'Everything in Basic compatibility review',
-      'Bank & private loan alignment analysis',
       'Relationship & planetary timing guidance',
-      'Women 50% Offer eligible upon verification',
+      'Personalized compatibility PDF',
     ],
   },
   {
     id: 'elite',
-    name: 'Elite',
-    subtitle: 'Complete Premium Match, Remedies & Multi-Language Report',
+    name: MARRIAGE_COMPATIBILITY_PRICING.elite.name,
+    subtitle: 'Extended Consultation with an Expanded Written Report',
     duration: '75 mins + Expanded Report',
-    normalPriceInr: 150000,
-    womenPriceInr: 70000,
+    normalPriceInr: MARRIAGE_COMPATIBILITY_PRICING.elite.standardPriceInr,
+    womenPriceInr: MARRIAGE_COMPATIBILITY_PRICING.elite.womenOfferPriceInr,
     highlights: [
       'Everything in Advanced compatibility review',
-      'Expanded compatibility & financial depth',
-      'Company name rating & language options',
-      'Women 50% Offer eligible upon verification',
+      'Expanded written compatibility PDF',
+      'Priority follow-up questions',
     ],
   },
 ];
@@ -137,32 +131,22 @@ const ADDITIONAL_ANALYSIS = [
   {
     icon: Calculator,
     title: 'Numerology & Lo Shu Grid',
-    description: 'Name number, birth number and Lo Shu Grid interpretation.',
+    description: 'Birth-date numerology themes and a Lo Shu Grid interpretation for both partners.',
   },
   {
     icon: FileText,
-    title: 'Financial Report',
-    description: 'Numerology-based financial profile and financial score.',
-  },
-  {
-    icon: Building2,
-    title: 'Loan Analysis',
-    description: 'Optional bank and private loan-related numerology analysis.',
-  },
-  {
-    icon: Languages,
-    title: 'Language Options',
-    description: 'Additional report language options in the Elite package.',
+    title: 'Traditional Horoscope Matching',
+    description: 'A consultant can review traditional matching topics using the birth details provided.',
   },
   {
     icon: ShieldCheck,
-    title: 'Personalised Report',
-    description: 'A report prepared using the information submitted for both partners.',
+    title: 'Written Compatibility Report',
+    description: 'Basic includes a summary; Advanced and Elite include PDF reports with different levels of detail.',
   },
   {
     icon: Heart,
-    title: 'Relationship Analysis',
-    description: 'Traditional compatibility interpretations and relationship guidance.',
+    title: 'Relationship Discussion',
+    description: 'Use the consultation to discuss relationship themes and questions relevant to the selected package.',
   },
 ];
 
@@ -171,13 +155,13 @@ const FAQ_ITEMS: FaqItem[] = [
     id: 'women-offer',
     question: "How does the Women's 50% Compatibility Offer work?",
     answer:
-      "Female applicants can select the Women's 50% Offer during verification. The discount is reviewed and confirmed manually by the admin team before final payment settlement.",
+      'Request the offer in the enquiry form. The team reviews each request and confirms the final price before payment. It can be requested once per email address and phone number through the published expiry date.',
   },
   {
     id: 'report-time',
     question: 'How long does it take to prepare the compatibility report?',
     answer:
-      'After you submit your details and complete booking, report preparation takes up to two days. Any printing or courier delivery charges are communicated separately.',
+      'After your details and booking are confirmed, report preparation is estimated at up to two days. Any optional print or courier charges are confirmed separately before you agree to them.',
   },
   {
     id: 'missing-birth-time',
@@ -189,28 +173,17 @@ const FAQ_ITEMS: FaqItem[] = [
     id: 'package-difference',
     question: 'What is the difference between Basic, Advanced, and Elite?',
     answer:
-      'Basic covers core astrology, numerology, horoscope matching, and financial score. Advanced adds bank and private loan analysis. Elite adds detailed financial interpretation, expanded compatibility reporting, company name rating, and multiple language options.',
+      'All three include a compatibility review and written summary. Advanced adds a longer discussion and personalized PDF; Elite adds an expanded PDF and priority follow-up questions. See the comparison table for the included items.',
   },
 ];
 
 const INITIAL_COMMENTS: VisitorQueryComment[] = [];
 const SAMPLE_COMMENT_IDS = new Set(['c-1', 'c-2', 'q-1', 'q-2']);
 
-function reduceToSingleDigit(total: number): number {
-  let num = Math.abs(total);
-  while (num > 9) {
-    num = String(num)
-      .split('')
-      .reduce((acc, digit) => acc + Number(digit), 0);
-  }
-  return num || 1;
-}
-
 function calculateLifePath(dateStr: string): number | null {
-  const digits = dateStr.replace(/\D/g, '');
-  if (digits.length < 8) return null;
-  const sum = digits.split('').reduce((acc, d) => acc + Number(d), 0);
-  return reduceToSingleDigit(sum);
+  const parts = getDateParts(dateStr);
+  if (!parts || parts.year < 1900 || parts.year > new Date().getFullYear()) return null;
+  return calculateDateNumbers(dateStr).lifePath;
 }
 
 export function MarriageCompatibilityPage() {
@@ -247,17 +220,20 @@ export function MarriageCompatibilityPage() {
   const [isAdminReplyMode, setIsAdminReplyMode] = useState(false);
   const [adminReplyDrafts, setAdminReplyDrafts] = useState<Record<string, string>>({});
 
-  // Verification modal state
+  // Booking enquiry modal state
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [gender, setGender] = useState<'Female' | 'Male' | 'Other'>('Female');
-  const [requestWomenOffer, setRequestWomenOffer] = useState(true);
+  const [requestWomenOffer, setRequestWomenOffer] = useState(false);
+  const [offerRequestSubmitted, setOfferRequestSubmitted] = useState(false);
+  const [offerAvailability, setOfferAvailability] = useState<{
+    expiresOn: string;
+    active: boolean;
+  } | null>(null);
+  const [offerAvailabilityError, setOfferAvailabilityError] = useState('');
   const [dob, setDob] = useState('');
   const [timeOfBirth, setTimeOfBirth] = useState('');
   const [placeOfBirth, setPlaceOfBirth] = useState('');
-  const [aadhaar, setAadhaar] = useState('');
-  const [pan, setPan] = useState('');
 
   const [partnerName, setPartnerName] = useState('');
   const [partnerDob, setPartnerDob] = useState('');
@@ -271,6 +247,25 @@ export function MarriageCompatibilityPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    api.getCompatibilityOfferInfo()
+      .then((info) => {
+        if (active) setOfferAvailability(info);
+      })
+      .catch((err: unknown) => {
+        console.error('Unable to load compatibility offer status:', err);
+        if (active) {
+          setOfferAvailabilityError(
+            err instanceof Error ? err.message : 'Unable to check offer availability.'
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -289,8 +284,6 @@ export function MarriageCompatibilityPage() {
         fullName: string;
         email: string;
         phone: string;
-        gender: 'Female' | 'Male' | 'Other';
-        requestWomenOffer: boolean;
         dob: string;
         timeOfBirth: string;
         placeOfBirth: string;
@@ -306,10 +299,6 @@ export function MarriageCompatibilityPage() {
       if (draft.fullName) setFullName(draft.fullName);
       if (draft.email) setEmail(draft.email);
       if (draft.phone) setPhone(draft.phone);
-      if (draft.gender) setGender(draft.gender);
-      if (typeof draft.requestWomenOffer === 'boolean') {
-        setRequestWomenOffer(draft.requestWomenOffer);
-      }
       if (draft.dob) setDob(draft.dob);
       if (draft.timeOfBirth) setTimeOfBirth(draft.timeOfBirth);
       if (draft.placeOfBirth) setPlaceOfBirth(draft.placeOfBirth);
@@ -334,8 +323,6 @@ export function MarriageCompatibilityPage() {
           fullName,
           email,
           phone,
-          gender,
-          requestWomenOffer,
           dob,
           timeOfBirth,
           placeOfBirth,
@@ -356,8 +343,6 @@ export function MarriageCompatibilityPage() {
     fullName,
     email,
     phone,
-    gender,
-    requestWomenOffer,
     dob,
     timeOfBirth,
     placeOfBirth,
@@ -371,7 +356,7 @@ export function MarriageCompatibilityPage() {
   ]);
 
   const activePlan = PLANS.find((p) => p.id === selectedPlan) || PLANS[1];
-  const womenOfferRequested = gender === 'Female' && requestWomenOffer;
+  const womenOfferRequested = requestWomenOffer;
   const estimatedPriceInr = womenOfferRequested
     ? activePlan.womenPriceInr
     : activePlan.normalPriceInr;
@@ -382,10 +367,6 @@ export function MarriageCompatibilityPage() {
 
   const lifePathA = calculateLifePath(previewDobA);
   const lifePathB = calculateLifePath(previewDobB);
-  const previewHarmonyScore =
-    lifePathA !== null && lifePathB !== null
-      ? Math.max(62, 92 - Math.abs(lifePathA - lifePathB) * 4)
-      : null;
 
   const openModalForPlan = (tier: PlanTier) => {
     setSelectedPlan(tier);
@@ -405,9 +386,9 @@ export function MarriageCompatibilityPage() {
     const labelA = previewPersonA.trim() || 'Partner 1';
     const labelB = previewPersonB.trim() || 'Partner 2';
     const text =
-      previewHarmonyScore !== null
-        ? `${labelA} & ${labelB} — Quick Numerology Snapshot: Life Path ${lifePathA} & ${lifePathB} (${previewHarmonyScore}% sample harmony index). Check full compatibility packages & Women's 50% Offer:`
-        : `Explore Marriage Compatibility, 36-Point Ashtakoota & Numerology Packages (Women's 50% Offer available):`;
+      lifePathA !== null && lifePathB !== null
+        ? `${labelA} & ${labelB} — Basic Numerology Comparison: Life Path ${lifePathA} and ${lifePathB}. This is not a compatibility score. See our marriage compatibility packages:`
+        : `Explore Marriage Compatibility, 36-Point Ashtakoota & Numerology Packages (women may request the reviewed offer):`;
     const shareUrl = `${window.location.origin}/marriage-compatibility`;
 
     try {
@@ -474,9 +455,6 @@ export function MarriageCompatibilityPage() {
     e.preventDefault();
     setError('');
 
-    const normalizedAadhaar = aadhaar.replace(/\s+/g, '');
-    const normalizedPan = pan.trim().toUpperCase();
-
     if (fullName.trim().length < 2) {
       setError('Please enter your Full Name.');
       return;
@@ -497,20 +475,10 @@ export function MarriageCompatibilityPage() {
       setError('Please enter your Place of Birth.');
       return;
     }
-    if (normalizedAadhaar && !/^\d{12}$/.test(normalizedAadhaar)) {
-      setError('Please enter a valid 12-digit Aadhaar number or leave it blank.');
-      return;
-    }
-    if (normalizedPan && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(normalizedPan)) {
-      setError('Please enter a valid 10-character PAN number or leave it blank.');
-      return;
-    }
-
     setSubmitting(true);
 
-    const offerFlag = womenOfferRequested ? 'pending' : 'no';
     const offerLabel = womenOfferRequested
-      ? `Women's 50% Offer Requested (PENDING ADMIN VERIFICATION — Est. ₹${estimatedPriceInr.toLocaleString('en-IN')})`
+      ? `50% Compatibility Offer Requested (pending team review — approx. ₹${estimatedPriceInr.toLocaleString('en-IN')})`
       : `Standard Package Rate (₹${activePlan.normalPriceInr.toLocaleString('en-IN')})`;
 
     const partnerSummary = [
@@ -529,13 +497,10 @@ export function MarriageCompatibilityPage() {
       `Name: ${fullName.trim()}`,
       `Email: ${email.trim()}`,
       `Phone: ${phone.trim()}`,
-      `Gender: ${gender}`,
-      `Offer Status: ${offerLabel}`,
+      `Offer Status: ${womenOfferRequested ? 'Request pending team review' : offerLabel}`,
       `Date of Birth: ${dob}`,
       timeOfBirth ? `Time of Birth: ${timeOfBirth}` : '',
       `Place of Birth: ${placeOfBirth.trim()}`,
-      `Aadhaar: ${normalizedAadhaar ? '[Aadhaar Redacted]' : 'Not provided'}`,
-      `PAN: ${normalizedPan || 'Not provided'}`,
       partnerSummary || '',
       partnerNotes.trim() ? `Notes: ${partnerNotes.trim()}` : '',
     ]
@@ -543,36 +508,17 @@ export function MarriageCompatibilityPage() {
       .join(' | ');
 
     try {
-      const clientWithEnquiry = api as unknown as {
-        submitEnquiry?: (payload: Record<string, unknown>) => Promise<unknown>;
-        createEnquiry?: (payload: Record<string, unknown>) => Promise<unknown>;
-      };
-
-      if (typeof clientWithEnquiry.submitEnquiry === 'function') {
-        await clientWithEnquiry.submitEnquiry({
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          otpVerified: false,
-          serviceCategory: 'Marriage Compatibility & Complete Match Analysis',
-          clientType: 'B2C',
-          dob,
-          queryMessage: summaryMessage,
-        });
-      } else if (typeof clientWithEnquiry.createEnquiry === 'function') {
-        await clientWithEnquiry.createEnquiry({
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
-          topic: `Marriage Compatibility (${activePlan.name})`,
-          message: summaryMessage,
-        });
-      } else if (typeof api.logSiteEvent === 'function') {
-        await api.logSiteEvent(
-          'share',
-          `marriage_compatibility_${activePlan.id}_${offerFlag}`
-        );
-      }
+      await api.submitEnquiry({
+        fullName: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        otpVerified: false,
+        serviceCategory: 'Marriage Compatibility & Complete Match Analysis',
+        clientType: 'B2C',
+        dob,
+        queryMessage: summaryMessage,
+        compatibilityOfferRequested: womenOfferRequested,
+      });
 
       try {
         sessionStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -581,14 +527,18 @@ export function MarriageCompatibilityPage() {
       }
 
       setModalOpen(false);
-      navigate(
-        `/enquiry?service=marriage-compatibility&plan=${selectedPlan}&womenOffer=${offerFlag}&mode=${consultationMode}`
-      );
+      if (womenOfferRequested) {
+        setOfferRequestSubmitted(true);
+      } else {
+        navigate(
+          `/enquiry?service=marriage-horoscope-compatibility&plan=${selectedPlan}&mode=${consultationMode}`
+        );
+      }
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to submit compatibility verification details.'
+          : 'Unable to submit compatibility enquiry details.'
       );
     } finally {
       setSubmitting(false);
@@ -611,19 +561,26 @@ export function MarriageCompatibilityPage() {
                     Marriage Compatibility &amp; Relationship Alignment
                   </span>
                   <span className="rounded-full bg-[#FFD700] px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-[#080E1B]">
-                    50% Off For Women
+                    50% Compatibility Offer
                   </span>
                 </div>
                 <h1 className="font-display mt-2 text-2xl font-black leading-tight text-[#FFD700] sm:text-4xl">
-                  Women&apos;s 50% Compatibility Offer (Admin-Verified)
+                  Women&apos;s 50% Compatibility Offer
                 </h1>
                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-amber-100/90 sm:text-base">
-                  Female applicants can request a{' '}
+                  Request an{' '}
                   <strong className="font-bold text-[#FFD700]">
-                    50% discount
+                    approximately 50% off (rounded to the nearest rupee)
                   </strong>{' '}
-                  on marriage compatibility packages—verified manually in the
-                  Admin Console before final payment confirmation.
+                  on marriage compatibility packages. The request is reviewed
+                  by our team before the discounted price is confirmed.
+                </p>
+                <p className="mt-2 text-xs text-amber-200/80">
+                  {offerAvailability
+                    ? offerAvailability.active
+                      ? `One request per email address and phone number. Available through ${new Date(`${offerAvailability.expiresOn}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`
+                      : `This offer expired on ${new Date(`${offerAvailability.expiresOn}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`
+                    : offerAvailabilityError || 'Checking offer availability…'}
                 </p>
               </div>
             </div>
@@ -633,20 +590,30 @@ export function MarriageCompatibilityPage() {
               onClick={() => openModalForPlan(selectedPlan)}
               className="inline-flex shrink-0 items-center justify-center rounded-xl bg-[#FFD700] px-6 py-3.5 text-sm font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
             >
-              Claim 50% Offer Verification
+              Request the Offer
             </button>
           </div>
         </section>
+        {offerRequestSubmitted && (
+          <div
+            role="status"
+            className="mt-4 rounded-2xl border border-emerald-500/40 bg-emerald-950/30 p-4 text-sm text-emerald-100"
+          >
+            Your request has been received. Our team will contact you to review
+            the offer and confirm the price before any payment. This offer can
+            only be requested once per email address and phone number.
+          </div>
+        )}
 
         {/* Free Quick Life Path & Compatibility Preview Widget */}
         <section className="mt-10 rounded-3xl border border-[#C59B27]/50 bg-[#101827] p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
-                Free Visitor Preview Tool
+                Free Numerology Comparison
               </span>
               <h2 className="font-display mt-1 text-2xl font-bold text-white">
-                Instant Life Path &amp; Quick Harmony Snapshot
+                Compare Two Life Path Numbers
               </h2>
             </div>
             <button
@@ -713,17 +680,17 @@ export function MarriageCompatibilityPage() {
             </div>
           </div>
 
-          {previewHarmonyScore !== null && (
+          {lifePathA !== null && lifePathB !== null && (
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FFD700]/50 bg-[#2A1F06] p-4">
               <div>
                 <div className="text-xs font-extrabold uppercase tracking-wider text-[#E6C76B]">
-                  Sample Numerology Harmony Index (Free Preview)
+                  Basic Life Path Comparison
                 </div>
                 <div className="mt-1 text-2xl font-black text-[#FFD700]">
-                  {previewHarmonyScore}% Sample Alignment
+                  {lifePathA} &amp; {lifePathB}
                 </div>
                 <p className="mt-1 text-xs text-amber-100/85">
-                  Full Ashtakoota (36 pts), Lo Shu Grid &amp; financial analysis are included in our packages.
+                  These are the calculated Life Path numbers only, not a compatibility score. Full Ashtakoota matching requires a separate chart calculation.
                 </p>
               </div>
               <button
@@ -775,14 +742,12 @@ export function MarriageCompatibilityPage() {
                   <div className="mt-5 rounded-2xl border border-[#FFD700]/40 bg-[#172238] p-4">
                     <div className="flex items-center justify-between text-xs text-slate-400">
                       <span>Standard Fee</span>
-                      <span className="line-through">
-                        ₹{plan.normalPriceInr.toLocaleString('en-IN')}
-                      </span>
+                      <span>₹{plan.normalPriceInr.toLocaleString('en-IN')}</span>
                     </div>
 
                     <div className="mt-3 border-t border-slate-700/80 pt-3">
                       <div className="text-xs font-extrabold uppercase tracking-wider text-[#E6C76B] sm:text-sm">
-                        Women&apos;s 50% Offer (Pending Review)
+                        Women&apos;s Offer Price (by request, pending review)
                       </div>
                       <div className="mt-1 text-3xl font-black tracking-tight text-[#FFD700] sm:text-5xl">
                         ₹{plan.womenPriceInr.toLocaleString('en-IN')}
@@ -839,7 +804,7 @@ export function MarriageCompatibilityPage() {
             <div className="flex flex-wrap items-center gap-4">
               <div className="rounded-2xl border border-[#FFD700]/50 bg-[#2A1F06] px-4 py-2.5">
                 <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#E6C76B]">
-                  Women&apos;s Offer (Pending Review)
+                Women&apos;s Offer Price (request and review)
                 </span>
                 <span className="text-2xl font-black text-[#FFD700] sm:text-3xl">
                   ₹{activePlan.womenPriceInr.toLocaleString('en-IN')}
@@ -851,7 +816,7 @@ export function MarriageCompatibilityPage() {
                 onClick={() => openModalForPlan(activePlan.id)}
                 className="rounded-xl bg-[#FFD700] px-5 py-3 text-xs font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
               >
-                Verify &amp; Book {activePlan.name}
+                Continue with {activePlan.name}
               </button>
             </div>
           </div>
@@ -1074,7 +1039,7 @@ export function MarriageCompatibilityPage() {
                 <option value="General Question">General Question</option>
                 <option value="Women's 50% Offer">Women&apos;s 50% Offer</option>
                 <option value="Ashtakoota & Numerology">Ashtakoota &amp; Numerology</option>
-                <option value="Financial & Loan Analysis">Financial &amp; Loan Analysis</option>
+                <option value="Package Pricing">Package Pricing</option>
               </select>
             </div>
 
@@ -1168,7 +1133,7 @@ export function MarriageCompatibilityPage() {
             Your Marriage Compatibility Report
           </h2>
           <p className="mx-auto mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-            After submitting verification details and booking a slot, report
+            After submitting your booking details and confirming payment, report
             preparation begins. Please allow up to two days for preparation;
             any printing or delivery charges are communicated separately.
           </p>
@@ -1178,10 +1143,10 @@ export function MarriageCompatibilityPage() {
               onClick={() => openModalForPlan(selectedPlan)}
               className="inline-flex items-center justify-center rounded-xl bg-[#FFD700] px-6 py-3 text-sm font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
             >
-              Start Verification &amp; Booking
+              Request Package Details
             </button>
             <Link
-              to="/enquiry?service=marriage-compatibility"
+              to="/enquiry?service=marriage-horoscope-compatibility"
               className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-[#172238] px-6 py-3 text-sm font-semibold text-slate-200 transition hover:border-[#C59B27]"
             >
               Go Directly to Booking Page
@@ -1196,7 +1161,7 @@ export function MarriageCompatibilityPage() {
         </p>
       </div>
 
-      {/* Verification & Offer Modal */}
+      {/* Booking Enquiry Modal */}
       {modalOpen && (
         <div
           role="dialog"
@@ -1207,7 +1172,7 @@ export function MarriageCompatibilityPage() {
             <div className="flex items-start justify-between border-b border-slate-800 pb-4">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#E6C76B]">
-                  Compatibility Enquiry &amp; Offer Verification
+                  Marriage Compatibility Enquiry
                 </div>
                 <h3 className="font-display mt-1 text-2xl font-bold text-white">
                   {activePlan.name} Package — Est. ₹
@@ -1215,7 +1180,7 @@ export function MarriageCompatibilityPage() {
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
                   Standard fee: ₹{activePlan.normalPriceInr.toLocaleString('en-IN')}{' '}
-                  • Women&apos;s 50% Offer:{' '}
+                  • Women&apos;s Offer Price (request only):{' '}
                   <span className="text-lg font-black text-[#FFD700] sm:text-2xl">
                     ₹{activePlan.womenPriceInr.toLocaleString('en-IN')}
                   </span>
@@ -1274,29 +1239,6 @@ export function MarriageCompatibilityPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-300">
-                    Gender *
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) => {
-                      const nextGender = e.target.value as
-                        | 'Female'
-                        | 'Male'
-                        | 'Other';
-                      setGender(nextGender);
-                      if (nextGender !== 'Female') {
-                        setRequestWomenOffer(false);
-                      }
-                    }}
-                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                  >
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Other">Other / Prefer not to say</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300">
                     Date of Birth *
                   </label>
                   <input
@@ -1346,31 +1288,37 @@ export function MarriageCompatibilityPage() {
                     <option value="report_only">Detailed Report Only</option>
                   </select>
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300">
-                    Aadhaar Number
-                  </label>
-                  <input
-                    type="text"
-                    value={aadhaar}
-                    onChange={(e) => setAadhaar(e.target.value)}
-                    placeholder="12-digit Aadhaar (optional)"
-                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300">
-                    PAN Number
-                  </label>
-                  <input
-                    type="text"
-                    value={pan}
-                    onChange={(e) => setPan(e.target.value)}
-                    placeholder="ABCDE1234F (optional)"
-                    className="mt-1 w-full rounded-xl border border-slate-700 bg-[#080E1B] px-3.5 py-2 text-sm uppercase text-white focus:border-[#FFD700] focus:outline-none"
-                  />
-                </div>
               </div>
+
+              <label className={`flex items-start gap-3 rounded-2xl border border-[#FFD700]/70 bg-[#2A1F06] p-4 text-amber-100 ${
+                offerAvailability?.active ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'
+              }`}>
+                <input
+                  type="checkbox"
+                  checked={requestWomenOffer}
+                  onChange={(e) => setRequestWomenOffer(e.target.checked)}
+                  disabled={!offerAvailability?.active}
+                  className="mt-1.5 h-4 w-4 rounded border-[#FFD700] accent-[#FFD700]"
+                />
+                <span>
+                  <strong className="block text-sm font-bold text-[#FFD700]">
+                    I would like to request the 50% compatibility offer.
+                  </strong>
+                  <span className="mt-1 block text-xs text-amber-200/85">
+                    The team will review your request and confirm the price before
+                    payment. One request per email address and phone number.
+                    {offerAvailability
+                      ? ` Offer expires ${new Date(`${offerAvailability.expiresOn}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`
+                      : ''}
+                  </span>
+                  {requestWomenOffer && (
+                    <span className="mt-2 block text-lg font-black text-[#FFD700]">
+                      Requested package price: ₹
+                      {activePlan.womenPriceInr.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </span>
+              </label>
 
               <div className="rounded-2xl border border-slate-800 bg-[#172238] p-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
@@ -1406,30 +1354,6 @@ export function MarriageCompatibilityPage() {
                 </div>
               </div>
 
-              {gender === 'Female' && (
-                <div className="rounded-2xl border border-[#FFD700] bg-[#2A1F06] p-4 text-amber-100">
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                      type="checkbox"
-                      checked={requestWomenOffer}
-                      onChange={(e) => setRequestWomenOffer(e.target.checked)}
-                      className="mt-1.5 h-4 w-4 rounded border-[#FFD700] accent-[#FFD700]"
-                    />
-                    <span>
-                      <strong className="block text-base font-black text-[#FFD700] sm:text-xl">
-                        Women&apos;s 50% Offer (Pending Admin Verification)
-                      </strong>
-                      <span className="mt-1 block text-2xl font-black text-[#FFD700] sm:text-4xl">
-                        ₹{activePlan.womenPriceInr.toLocaleString('en-IN')}
-                      </span>
-                      <span className="mt-1 block text-xs text-amber-200/85">
-                        Admin reviews and confirms before final billing.
-                      </span>
-                    </span>
-                  </label>
-                </div>
-              )}
-
               <div>
                 <label className="block text-xs font-semibold text-slate-300">
                   Preferred Slot or Specific Questions (Optional)
@@ -1453,8 +1377,9 @@ export function MarriageCompatibilityPage() {
               <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-[#172238] p-3 text-[11px] text-slate-300">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#FFD700]" />
                 <span>
-                  Your enquiry is logged for admin review and you will proceed to
-                  slot selection &amp; checkout next.
+                  {womenOfferRequested
+                    ? 'Your offer request will be sent for team review; no payment is taken at this stage.'
+                    : 'Your enquiry is logged and you will proceed to slot selection and checkout.'}
                 </span>
               </div>
 
@@ -1475,10 +1400,14 @@ export function MarriageCompatibilityPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || (womenOfferRequested && !offerAvailability?.active)}
                   className="rounded-xl bg-[#FFD700] px-5 py-2.5 text-xs font-black text-[#080E1B] shadow-sm transition hover:bg-[#E6C76B] disabled:opacity-60"
                 >
-                  {submitting ? 'Submitting...' : 'Submit & Continue to Booking'}
+                  {submitting
+                    ? 'Submitting...'
+                    : womenOfferRequested
+                      ? 'Submit Offer Request'
+                      : 'Submit & Continue to Booking'}
                 </button>
               </div>
             </form>

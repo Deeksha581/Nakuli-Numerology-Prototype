@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://numerologybangalore.in/sitemap.xml
+Sitemap: https://nakshatranumerology.in/sitemap.xml

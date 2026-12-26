@@ -1,5 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Award, BriefcaseBusiness, CalendarDays, Mail, MapPin, MessageCircle, Phone, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { api } from '../api/client';
+
+type NumerologistProfile = Awaited<ReturnType<typeof api.getNumerologists>>['numerologists'][number];
 
 const credentials = [
   {
@@ -32,15 +36,22 @@ const promotionalArtwork = [
 ];
 
 export function AnandRamProfilePage() {
+  const [teamProfiles, setTeamProfiles] = useState<NumerologistProfile[]>([]);
+  useEffect(() => {
+    api.getNumerologists()
+      .then(({ numerologists }) => setTeamProfiles(numerologists.filter((item) => item.name.trim().toLowerCase() !== 'anand ram palisetty')))
+      .catch((error: unknown) => console.error('Unable to load numerologist profiles:', error));
+  }, []);
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-16">
       <section className="overflow-hidden rounded-3xl border border-[#C59B27]/40 bg-gradient-to-br from-[#17233A] via-[#111B2D] to-[#0B1020]">
         <div className="grid lg:grid-cols-[0.85fr_1.15fr]">
           <div className="min-h-[380px] bg-slate-900">
             <img
-              src="/media/anand-ram-palisetty-portrait.jpeg"
+              src="/media/anand-ram-palisetty-portrait.png"
               alt="Portrait of Anand Ram Palisetty"
-              className="h-full min-h-[380px] w-full object-cover object-center"
+              className="h-full min-h-[380px] w-full object-cover object-center transition-transform duration-700 ease-out hover:scale-105"
             />
           </div>
           <div className="flex flex-col justify-center p-7 sm:p-10 lg:p-14">
@@ -117,15 +128,35 @@ export function AnandRamProfilePage() {
         <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-300">
           These are the three poster images provided for the profile. The poster wording includes a “Diploma in Numerology” and different email addresses; the certificate copies and profile details above show astrology qualifications and the email anand@arninvest.in. Please verify and correct the poster artwork before publishing it as factual information.
         </p>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {promotionalArtwork.map((image, index) => (
-            <a key={image} href={image} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-2xl border border-slate-700 bg-[#0B1220]">
-              <img src={image} alt={`Supplied Anand Ram promotional poster ${index + 1}`} loading="lazy" className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
-              <span className="block p-3 text-sm text-slate-300">Open poster {index + 1}</span>
-            </a>
-          ))}
-        </div>
+      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {promotionalArtwork.map((image, index) => (
+          <a key={image} href={image} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-2xl border border-slate-700 bg-[#0B1220]">
+            <img src={image} alt={`Supplied Anand Ram promotional poster ${index + 1}`} loading="lazy" className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
+            <span className="block p-3 text-sm text-slate-300">Open poster {index + 1}</span>
+          </a>
+        ))}
+      </div>
       </section>
+      {teamProfiles.length > 0 && (
+        <section className="mt-8 rounded-3xl border border-slate-700 bg-[#111B2D] p-6 sm:p-8">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">Our team</p>
+          <h2 className="mt-2 font-display text-3xl font-bold text-white">Meet our numerologists</h2>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {teamProfiles.map((profile) => (
+              <article key={profile.id} className="overflow-hidden rounded-2xl border border-slate-700 bg-[#0B1220]">
+                {profile.photoUrl && <img src={profile.photoUrl} alt={profile.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
+                <div className="p-5">
+                  <h3 className="font-semibold text-[#F3E5AB]">{profile.name}</h3>
+                  {profile.title && <p className="mt-1 text-sm text-[#E6C76B]">{profile.title}</p>}
+                  {profile.specialties && <p className="mt-2 text-xs text-slate-400">{profile.specialties}</p>}
+                  {profile.bio && <p className="mt-3 text-sm leading-6 text-slate-300">{profile.bio}</p>}
+                  <Link to="/enquiry" className="mt-4 inline-flex text-sm font-semibold text-[#E6C76B]">Request a consultation →</Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <p className="mx-auto mt-6 max-w-4xl text-center text-xs leading-5 text-slate-500">Numerology and astrology are traditional belief systems. Consultations are for education and personal reflection and do not replace qualified medical, legal, financial, or mental-health advice.</p>
     </main>
   );

@@ -41,7 +41,7 @@ export function BootChatWidget() {
     {
       id: 'init-1',
       sender: 'bot',
-      text: 'Welcome to BOOT Chat — Nagaika, Nakuli, Nakshatra Numerology Assistant. Let us diagnose your concern.',
+      text: 'Welcome to BOOT Chat — Garuda Nakuli & Nakshatra Numerology Assistant. Let us diagnose your concern.',
     },
     {
       id: 'init-2',

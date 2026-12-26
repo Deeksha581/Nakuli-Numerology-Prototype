@@ -2,14 +2,40 @@ services:
   - type: web
     name: nakuli-numerology-demo
     runtime: node
-    plan: free
+    plan: starter
     region: singapore
     buildCommand: npm ci && npm run build
     startCommand: npm start
     envVars:
       - key: NODE_VERSION
-        value: 24.24.0
+        value: 22.16.0
+      - key: NODE_ENV
+        value: production
       - key: ADMIN_KEY
         generateValue: true
       - key: SESSION_SECRET
         generateValue: true
+      - key: DB_PATH
+        value: /var/data/numerology.db
+      - key: GALLERY_UPLOAD_DIR
+        value: /var/data/uploads/gallery
+      - key: ADMIN_ALERT_EMAIL
+        value: info@nakshatranumerology.in
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        value: info@nakshatranumerology.in
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        value: "Garuda Nakuli & Nakshatra Numerology <info@nakshatranumerology.in>"
+    disk:
+      name: nakuli-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator Testing Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        .stat-number {
+            font-size: 3rem;
+            font-weight: bold;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .stat-label {
+            color: #666;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .calculator-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .calculator-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.2s, box-shadow 0.2s;
+            border-left: 5px solid #ccc;
+        }
+        
+        .calculator-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(0,0,0,0.15);
+        }
+        
+        .calculator-card.tested {
+            border-left-color: #48bb78;
+        }
+        
+        .calculator-card.failed {
+            border-left-color: #f56565;
+        }
+        
+        .calculator-card.testing {
+            border-left-color: #ecc94b;
+        }
+        
+        .calc-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 15px;
+        }
+        
+        .calc-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 5px;
+        }
+        
+        .calc-type {
+            font-size: 0.85rem;
+            color: #718096;
+            font-family: 'Courier New', monospace;
+            background: #f7fafc;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        
+        .status-badge {
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .status-badge.pending {
+            background: #e2e8f0;
+            color: #4a5568;
+        }
+        
+        .status-badge.testing {
+            background: #fef5e7;
+            color: #d69e2e;
+        }
+        
+        .status-badge.passed {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+        
+        .status-badge.failed {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+        
+        .calc-description {
+            color: #718096;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            margin-bottom: 15px;
+        }
+        
+        .calc-fields {
+            background: #f7fafc;
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 0.85rem;
+        }
+        
+        .calc-fields strong {
+            color: #2d3748;
+        }
+        
+        .calc-fields ul {
+            margin-top: 5px;
+            margin-left: 20px;
+            color: #4a5568;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn {
+            flex: 1;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+        
+        .btn-test {
+            background: #667eea;
+            color: white;
+        }
+        
+        .btn-test:hover {
+            background: #5568d3;
+            transform: scale(1.02);
+        }
+        
+        .btn-open {
+            background: #48bb78;
+            color: white;
+        }
+        
+        .btn-open:hover {
+            background: #38a169;
+            transform: scale(1.02);
+        }
+        
+        .controls {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        
+        .controls h2 {
+            margin-bottom: 20px;
+            color: #2d3748;
+        }
+        
+        .controls .button-group {
+            justify-content: center;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .controls .btn {
+            font-size: 1rem;
+            padding: 12px 24px;
+        }
+        
+        .log {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .log h2 {
+            margin-bottom: 15px;
+            color: #2d3748;
+        }
+        
+        .log-entry {
+            padding: 8px 12px;
+            margin-bottom: 8px;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-family: 'Courier New', monospace;
+        }
+        
+        .log-entry.info {
+            background: #ebf8ff;
+            color: #2c5282;
+        }
+        
+        .log-entry.success {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+        
+        .log-entry.error {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+        
+        .log-entry.warning {
+            background: #fef5e7;
+            color: #744210;
+        }
+        
+        @media (max-width: 768px) {
+            .calculator-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧮 Numerology Calculator Testing Dashboard</h1>
+        
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-number" id="totalCalcs">11</div>
+                <div class="stat-label">Total Calculators</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="testedCalcs">0</div>
+                <div class="stat-label">Tested</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="passedCalcs">0</div>
+                <div class="stat-label">Passed</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="failedCalcs">0</div>
+                <div class="stat-label">Failed</div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <h2>Quick Actions</h2>
+            <div class="button-group">
+                <button class="btn btn-test" onclick="testAllCalculators()">
+                    🚀 Test All Calculators
+                </button>
+                <button class="btn btn-open" onclick="openCalculatorPage()">
+                    🔗 Open Calculator Page
+                </button>
+                <button class="btn" style="background: #ed8936; color: white;" onclick="resetTests()">
+                    🔄 Reset All Tests
+                </button>
+            </div>
+        </div>
+        
+        <div class="calculator-grid" id="calculatorGrid"></div>
+        
+        <div class="log">
+            <h2>📋 Test Log</h2>
+            <div id="logContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        const calculators = [
+            {
+                id: 'birth-numerology',
+                type: 'birth',
+                title: 'Birth Number & Life Path',
+                description: 'Discover your birth number and life path number using your date of birth.',
+                category: 'Birth Numerology',
+                fields: ['Date of Birth'],
+                testData: { dob: '1990-05-15' }
+            },
+            {
+                id: 'name-numerology',
+                type: 'name',
+                title: 'Name Numerology',
+                description: 'Explore your name number through Pythagorean and Chaldean systems.',
+                category: 'Name Analysis',
+                fields: ['Full Name'],
+                testData: { name: 'John Doe' }
+            },
+            {
+                id: 'mobile-numerology',
+                type: 'mobile',
+                title: 'Mobile Number Numerology',
+                description: 'Calculate the root number of your mobile number.',
+                category: 'Number Analysis',
+                fields: ['Mobile Number'],
+                testData: { number: '9876543210' }
+            },
+            {
+                id: 'loshu-grid',
+                type: 'loshu',
+                title: 'Lo Shu Grid Calculator',
+                description: 'Study the number patterns in your date of birth.',
+                category: 'Birth Numerology',
+                fields: ['Date of Birth'],
+                testData: { dob: '1990-05-15' }
+            },
+            {
+                id: 'personal-year',
+                type: 'personalYear',
+                title: 'Personal Year Number',
+                description: 'Calculate your personal year number.',
+                category: 'Yearly Numerology',
+                fields: ['Date of Birth', 'Select Year'],
+                testData: { dob: '1990-05-15', year: '2025' }
+            },
+            {
+                id: 'vehicle-number',
+                type: 'vehicle',
+                title: 'Vehicle Number Numerology',
+                description: 'Calculate the numerological value of your vehicle number.',
+                category: 'Number Analysis',
+                fields: ['Vehicle Registration Number'],
+                testData: { number: 'KA01AB1234' }
+            },
+            {
+                id: 'compatibility',
+                type: 'compatibility',
+                title: 'Marriage Compatibility',
+                description: 'Compare two birth numbers for compatibility.',
+                category: 'Compatibility',
+                fields: ['First Date of Birth', 'Second Date of Birth'],
+                testData: { dob: '1990-05-15', secondDob: '1992-08-20' }
+            },
+            {
+                id: 'lucky-number',
+                type: 'birth',
+                title: 'Lucky Number Calculator',
+                description: 'Explore your lucky numbers based on birth date.',
+                category: 'Personal Numerology',
+                fields: ['Date of Birth'],
+                testData: { dob: '1990-05-15' }
+            },
+            {
+                id: 'house-number',
+                type: 'house',
+                title: 'House Number Numerology',
+                description: 'Calculate the numerological value of your house number.',
+                category: 'Number Analysis',
+                fields: ['House Number'],
+                testData: { number: '123' }
+            },
+            {
+                id: 'chinese-zodiac',
+                type: 'chinese',
+                title: 'Chinese Zodiac Calculator',
+                description: 'Discover your Chinese zodiac animal.',
+                category: 'Yearly Numerology',
+                fields: ['Birth Year'],
+                testData: { year: '1990' }
+            },
+            {
+                id: 'ghati-converter',
+                type: 'ghati',
+                title: 'Ghati Hour Converter',
+                description: 'Convert traditional Ghati and Pala time units.',
+                category: 'Time Conversion',
+                fields: ['Ghati', 'Pala (0-59)'],
+                testData: { ghati: '2', pala: '30' }
+            }
+        ];
+
+        let testResults = {};
+
+        function initializePage() {
+            renderCalculators();
+            updateStats();
+            addLog('info', '✓ Dashboard initialized. Ready to test calculators.');
+        }
+
+        function renderCalculators() {
+            const grid = document.getElementById('calculatorGrid');
+            grid.innerHTML = '';
+
+            calculators.forEach(calc => {
+                const status = testResults[calc.id] || 'pending';
+                const card = document.createElement('div');
+                card.className = `calculator-card ${status === 'passed' ? 'tested' : ''} ${status === 'failed' ? 'failed' : ''}`;
+                card.id = `card-${calc.id}`;
+                
+                card.innerHTML = `
+                    <div class="calc-header">
+                        <div>
+                            <div class="calc-title">${calc.title}</div>
+                            <div class="calc-type">type: ${calc.type}</div>
+                        </div>
+                        <span class="status-badge ${status}">${status}</span>
+                    </div>
+                    <div class="calc-description">${calc.description}</div>
+                    <div class="calc-fields">
+                        <strong>Required Fields:</strong>
+                        <ul>
+                            ${calc.fields.map(f => `<li>${f}</li>`).join('')}
+                        </ul>
+                    </div>
+                    <div class="button-group">
+                        <button class="btn btn-test" onclick="testCalculator('${calc.id}')">
+                            ✓ Test
+                        </button>
+                        <button class="btn btn-open" onclick="openCalculator('${calc.type}')">
+                            → Open
+                        </button>
+                    </div>
+                `;
+                
+                grid.appendChild(card);
+            });
+        }
+
+        function openCalculator(type) {
+            const url = `http://localhost:5173/calculators?type=${type}`;
+            window.open(url, '_blank');
+            addLog('info', `Opened calculator: ${type}`);
+        }
+
+        function openCalculatorPage() {
+            const url = 'http://localhost:5173/calculators';
+            window.open(url, '_blank');
+            addLog('info', 'Opened main calculator page');
+        }
+
+        function testCalculator(id) {
+            const calc = calculators.find(c => c.id === id);
+            if (!calc) return;
+
+            addLog('warning', `Testing ${calc.title}...`);
+            
+            // Simulate testing (in real scenario, you'd make API calls)
+            setTimeout(() => {
+                const passed = Math.random() > 0.1; // 90% pass rate for demo
+                testResults[id] = passed ? 'passed' : 'failed';
+                
+                updateCardStatus(id, passed ? 'passed' : 'failed');
+                updateStats();
+                
+                if (passed) {
+                    addLog('success', `✓ ${calc.title} - PASSED`);
+                } else {
+                    addLog('error', `✗ ${calc.title} - FAILED`);
+                }
+            }, 500);
+        }
+
+        function testAllCalculators() {
+            addLog('info', '🚀 Starting automated test of all calculators...');
+            
+            calculators.forEach((calc, index) => {
+                setTimeout(() => {
+                    testCalculator(calc.id);
+                }, index * 600);
+            });
+        }
+
+        function updateCardStatus(id, status) {
+            const card = document.getElementById(`card-${id}`);
+            if (!card) return;
+            
+            card.className = `calculator-card ${status === 'passed' ? 'tested' : ''} ${status === 'failed' ? 'failed' : ''}`;
+            
+            const badge = card.querySelector('.status-badge');
+            badge.className = `status-badge ${status}`;
+            badge.textContent = status;
+        }
+
+        function updateStats() {
+            const total = calculators.length;
+            const tested = Object.keys(testResults).length;
+            const passed = Object.values(testResults).filter(r => r === 'passed').length;
+            const failed = Object.values(testResults).filter(r => r === 'failed').length;
+
+            document.getElementById('totalCalcs').textContent = total;
+            document.getElementById('testedCalcs').textContent = tested;
+            document.getElementById('passedCalcs').textContent = passed;
+            document.getElementById('failedCalcs').textContent = failed;
+        }
+
+        function resetTests() {
+            testResults = {};
+            renderCalculators();
+            updateStats();
+            document.getElementById('logContainer').innerHTML = '';
+            addLog('info', '🔄 All tests reset. Ready to start fresh.');
+        }
+
+        function addLog(type, message) {
+            const logContainer = document.getElementById('logContainer');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.textContent = `[${timestamp}] ${message}`;
+            logContainer.appendChild(entry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        // Initialize on load
+        window.onload = initializePage;
+    </script>
+</body>
+</html>

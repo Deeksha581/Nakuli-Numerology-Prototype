@@ -1,20 +1,20 @@
 export const BRAND_PROFILE = {
-  name: 'Nagaika, Nakuli, Nakshatra Numerology',
+  name: 'Garuda Nakuli & Nakshatra Numerology',
   shortTitle: 'NUMEROLOGY CONSULTANCY',
   tagline: 'Numerology learning and consultation',
   subTagline:
     'Date of Birth Analysis | Personal numerology consultation | Career, Educational and future related guidance',
-  primaryDomain: 'numerologybangalore.in',
-  backupDomains: ['numerologybangalore.co.in', 'numerologybangalore.com', 'numerologybangalore.co'],
-  email: 'contact@numerologybangalore.in',
+  primaryDomain: 'nakshatranumerology.in',
+  backupDomains: ['nakshatranumerology.in', 'nakshatranumerology.in', 'nakshatranumerology.in'],
+  email: 'info@nakshatranumerology.in',
   phone: '+91 98456 10894',
   whatsappNumber: '919845610894',
   address: 'P2, 4th Floor, No. 95, Gold Signature, Mosque Road, Fraser Town, Bengaluru - 560005',
   operatingHours: 'Mon – Sat: 9:30 AM – 7:30 PM IST | Sun: By Prior Appointment',
   socialChannels: {
-    instagram: 'https://www.instagram.com/Nagaika_nakuli_numerology/',
-    linkedin: 'https://www.linkedin.com/company/Nagaika-nakuli-numerology/',
-    youtube: 'https://www.youtube.com/@NagaikaNakuliNumerology',
+    instagram: 'https://www.instagram.com/garudanakuli.numerology/',
+    linkedin: 'https://www.linkedin.com/company/garuda-nakuli-nakshatra-numerology/home/?viewAsMember=true',
+    youtube: 'https://www.youtube.com/@NakshatraNumerology',
   },
 };
 
@@ -25,7 +25,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Relationships & Family',
     description:
-      'Traditional horoscope-based discussion of marriage compatibility and related questions.',
+      'Discuss marriage compatibility through traditional horoscope and numerology perspectives.',
     deliverables: [
       'Birth chart & Life Path harmony assessment',
       'Emotional, financial, and family compatibility overview',
@@ -42,7 +42,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Relationships & Family',
     description:
-      'Traditional matching of birth charts and discussion of compatibility factors.',
+      'Review traditional birth-chart matching factors and the questions you would like to discuss.',
     deliverables: [
       'Ashtakoot & numerical resonance evaluation',
       'Detailed compatibility factor walkthrough',
@@ -59,7 +59,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Auspicious Timing & Property',
     description:
-      'Guidance on auspicious timing and traditional considerations for a new home.',
+      'Discuss traditional timing considerations and other questions about a new home.',
     deliverables: [
       'Date & Muhurat alignment with family birth dates',
       'House number vibrational evaluation',
@@ -76,7 +76,7 @@ export const SERVICES = [
     category: 'B2B',
     vertical: 'Corporate & Financial Strategy',
     description:
-      'Consultation for business or organisational questions, planning considerations and selected corporate needs.',
+      'Explore business and organisational questions through a corporate numerology consultation.',
     deliverables: [
       'Brand & company name vibrational alignment',
       'Key employee & leadership DOB synergy insights',
@@ -93,7 +93,7 @@ export const SERVICES = [
     category: 'Compassion',
     vertical: 'Community Support',
     description:
-      'Compassion-led, no-fee consultation for people facing serious difficulties and financial hardship, subject to availability.',
+      'A no-fee consultation option for people experiencing serious difficulties or financial hardship, subject to availability.',
     deliverables: [
       '25-minute empathetic one-on-one session',
       'Core birth-date clarity and stabilizing action steps',
@@ -110,7 +110,7 @@ export const SERVICES = [
     category: 'B2C / B2B',
     vertical: 'Identity & Brand Numerology',
     description:
-      'Numerology- or astrology-based discussion to support name selection.',
+      'Discuss name selection for a newborn, individual or business using traditional numerology or astrology approaches.',
     deliverables: [
       'Newborn, personal spelling correction, or brand naming',
       'Chaldean & Pythagorean compound number balance',
@@ -127,7 +127,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Career & Education',
     description:
-      'Discussion of job-related concerns, choices and next steps.',
+      'Talk through job-related concerns, choices and possible next steps in a consultation.',
     deliverables: [
       'Timing analysis for job switches & interviews',
       'Role & industry alignment based on Life Path',
@@ -144,7 +144,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Career & Education',
     description:
-      'Reflective guidance on career direction, professional development and career transitions.',
+      'Explore career direction, professional development and career transitions through a reflective consultation.',
     deliverables: [
       'Long-term growth trajectory & transition windows',
       'Educational specialization & upskilling alignment',
@@ -161,7 +161,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Core Numerology',
     description:
-      'A symbolic reading based on numbers associated with the individual, such as the date of birth.',
+      'Review traditional number themes associated with a person, including numbers drawn from the date of birth.',
     deliverables: [
       'Life Path, Destiny & Soul Urge complete breakdown',
       'Personal Year forecast for the next 12 months',
@@ -178,7 +178,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Core Numerology',
     description:
-      'Calculation and traditional interpretation of numbers derived from a date of birth.',
+      'Calculate date-of-birth numbers and discuss the traditional interpretations associated with them.',
     deliverables: [
       'Mulank (Driver) & Bhagyank (Conductor) matrix',
       'Lo Shu grid strength & missing-number insights',
@@ -195,7 +195,7 @@ export const SERVICES = [
     category: 'B2C',
     vertical: 'Core Numerology & Horoscope',
     description:
-      'Discussion of a personal horoscope and questions raised by the client.',
+      'Discuss personal horoscope topics and the questions you would like to raise.',
     deliverables: [
       'Integrated chart & numerology review',
       'Dedicated Q&A for pressing personal or financial questions',
@@ -212,7 +212,7 @@ export const SERVICES = [
     category: 'B2C / B2B',
     vertical: 'Auspicious Timing & Property',
     description:
-      'Traditional guidance on choosing dates for selected personal or family events.',
+      'Discuss traditional date-selection considerations for selected personal or family events.',
     deliverables: [
       'Shortlist of supportive dates for loans, agreements, vehicles & milestones',
       'Alignment with key family or founder birth dates',

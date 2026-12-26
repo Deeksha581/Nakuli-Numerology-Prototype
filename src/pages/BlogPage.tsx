@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, Search, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import type { LifePathItem } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export function BlogPage() {
+  const { t } = useLanguage();
   const [lifePaths, setLifePaths] = useState<LifePathItem[]>([]);
   const [query, setQuery] = useState('');
   const [selectedNumber, setSelectedNumber] = useState<number | 'ALL'>('ALL');
@@ -33,14 +35,13 @@ export function BlogPage() {
         <div className="max-w-3xl">
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
             <BookOpen className="h-4 w-4" />
-            <span>Educational Blog &amp; Content Hub</span>
+            <span>{t('Numerology Learning Library')}</span>
           </div>
           <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-            Numerology Significance: Life Path Numbers 1 – 9
+            {t('Life Path Numbers 1–9: Traditional Themes')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Explore the core archetypes, planetary elements, strengths, and growth paths for Life
-            Path numbers 1 through 9 with sacred diagrams and sound correlations.
+            {t('Browse the number summaries and traditional interpretations currently available for Life Path numbers 1 through 9. Use the filters to find a number or search by a listed theme; interpretations can vary between numerology systems.')}
           </p>
         </div>
 
@@ -100,8 +101,8 @@ export function BlogPage() {
             {lifePaths.map((lp) => (
               <tr key={lp.number} className="hover:bg-slate-900/50 transition">
                 <td className="px-5 py-3.5 font-bold text-[#E6C76B]">Number {lp.number}</td>
-                <td className="px-5 py-3.5 font-semibold text-white">{lp.archetype}</td>
-                <td className="px-5 py-3.5 text-slate-300">{lp.characteristics}</td>
+                <td className="px-5 py-3.5 font-semibold text-white">                {t(lp.archetype)}</td>
+                <td className="px-5 py-3.5 text-slate-300">                {t(lp.characteristics)}</td>
                 <td className="px-5 py-3.5 text-xs font-medium text-slate-400">{lp.element}</td>
               </tr>
             ))}

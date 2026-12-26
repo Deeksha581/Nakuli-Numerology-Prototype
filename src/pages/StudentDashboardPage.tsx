@@ -1,27 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
-import { Award, Bell, BookOpen, CalendarDays, CheckCircle2, CirclePlay, Clock3, Download, LogOut, MessageCircle, Sparkles, ShoppingBag } from 'lucide-react';
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => {
-      open: () => void;
-      on: (event: string, handler: (response: unknown) => void) => void;
-    };
-  }
-}
-
-function loadRazorpay(): Promise<boolean> {
-  if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
+import { Award, Bell, BookOpen, CalendarDays, CheckCircle2, CirclePlay, Clock3, Download, LogOut, MessageCircle, Sparkles, ShoppingBag, Wallet } from 'lucide-react';
+import { api } from '../api/client';
+import { PaymentQr } from '../components/PaymentQr';
 
 type CourseCatalogItem = { title: string; priceInr: number; level: string; priceIsDraft: boolean };
 type StudentAnnouncement = { id: number; title: string; body: string; createdAt: string };
@@ -71,8 +52,8 @@ export const tracks: Record<string, { category: string; modules: LessonModule[] 
   ] },
 };
 
-const YOUTUBE = 'https://www.youtube.com/@NagaikaNakuliNumerology';
-const TELEGRAM = 'https://t.me/NagaikaNakuliNumerologyGroup';
+const YOUTUBE = 'https://www.youtube.com/@NakshatraNumerology';
+const TELEGRAM = 'https://t.me/GarudaNakuliNumerologyGroup';
 
 export function StudentDashboardPage() {
   const preview = new URLSearchParams(window.location.search).get('preview') === '1';
@@ -86,7 +67,8 @@ export function StudentDashboardPage() {
     ? requestedPreviewCourse
     : student.course_interest || 'Numerology Basics';
   const [courseName, setCourseName] = useState(initialCourse);
-  const [enrolledCourses, setEnrolledCourses] = useState<string[]>([student.course_interest || 'Numerology Basics']);
+  const [enrolledCourses, setEnrolledCourses] = useState<string[]>(preview ? [student.course_interest || 'Numerology Basics'] : []);
+  const [enrollmentsLoaded, setEnrollmentsLoaded] = useState(preview);
   const [courseCatalog, setCourseCatalog] = useState<CourseCatalogItem[]>([
     { title: 'Numerology Basics', priceInr: 999, level: 'Beginner', priceIsDraft: true },
     { title: 'Advanced Numerology', priceInr: 2999, level: 'Advanced', priceIsDraft: true },
@@ -97,6 +79,9 @@ export function StudentDashboardPage() {
   const [purchaseError, setPurchaseError] = useState('');
   const [purchaseMessage, setPurchaseMessage] = useState('');
   const [purchasingCourse, setPurchasingCourse] = useState('');
+  const [coursePaymentRequests, setCoursePaymentRequests] = useState<
+    Array<{ id: number; courseName: string; amountInr: number; status: string; adminNote: string | null }>
+  >([]);
   const [switchingCourse, setSwitchingCourse] = useState(false);
   const [done, setDone] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem(`studentProgress:${student.course_interest || 'Numerology Basics'}`) || '[]') as string[]; }
@@ -108,7 +93,11 @@ export function StudentDashboardPage() {
   const [certificateMessage, setCertificateMessage] = useState('');
   const [certificateLoading, setCertificateLoading] = useState(false);
   const [contentOverrides, setContentOverrides] = useState<Record<string, Partial<LessonModule>>>({});
+  const [walletBalancePaise, setWalletBalancePaise] = useState(0);
+  const [walletTransactions, setWalletTransactions] = useState<Array<{ id: number; type: string; amountPaise: number; status: string; description: string; createdAt: string }>>([]);
+  const [walletMessage, setWalletMessage] = useState('');
   const activeCourse = tracks[courseName] || tracks['Numerology Basics'];
+  const hasCourseAccess = preview || enrolledCourses.includes(courseName);
   const course = {
     ...activeCourse,
     modules: activeCourse.modules.map((module) => ({
@@ -132,18 +121,34 @@ export function StudentDashboardPage() {
 
   useEffect(() => {
     if (preview || !token) return;
+    fetch('/api/students/wallet', { headers: { Authorization: `Bearer ${token}` } })
+      .then(requireStudentSession)
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Could not load wallet balance.')))
+      .then((data) => {
+        setWalletBalancePaise(data.balancePaise || 0);
+        setWalletTransactions(data.transactions || []);
+      })
+      .catch((error: Error) => setWalletMessage(error.message));
+  }, [preview, token]);
+
+  useEffect(() => {
+    if (preview || !token) return;
     fetch('/api/students/enrollments', { headers: { Authorization: `Bearer ${token}` } })
       .then(requireStudentSession)
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Could not load your course enrollments.')))
       .then((data) => {
         const courses = (data.enrollments || []).map((item: { courseName: string }) => item.courseName);
-        if (courses.length) setEnrolledCourses(courses);
+        setEnrolledCourses(courses);
+        setEnrollmentsLoaded(true);
       })
-      .catch((error: Error) => setPurchaseError(error.message));
+      .catch((error: Error) => { setPurchaseError(error.message); setEnrollmentsLoaded(true); });
     fetch('/api/students/courses')
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Could not load course prices.')))
       .then((data) => { if (data.courses?.length) setCourseCatalog(data.courses); })
       .catch(() => { /* Keep the visible draft catalog while the API reconnects. */ });
+    api.getStudentCoursePaymentRequests(token)
+      .then((result) => setCoursePaymentRequests(result.requests))
+      .catch((error) => setPurchaseError(error instanceof Error ? error.message : 'Could not load course payment requests.'));
   }, [preview, token]);
 
   useEffect(() => {
@@ -174,14 +179,18 @@ export function StudentDashboardPage() {
   }, [courseName, preview, token]);
 
   useEffect(() => {
-    if (preview) return;
-    if (!token) return;
+    if (preview || !token || !enrollmentsLoaded) return;
+    if (!enrolledCourses.includes(courseName)) {
+      setDone([]);
+      setProgressMessage('Course progress will be saved after you enroll in this course.');
+      return;
+    }
     fetch(`/api/students/progress?course=${encodeURIComponent(courseName)}`, { headers: { Authorization: `Bearer ${token}` } })
       .then(requireStudentSession)
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Could not load saved progress.')))
       .then((data) => { setDone(data.completedModules || []); setProgressMessage(''); })
       .catch((error: Error) => setProgressMessage(error.message));
-  }, [courseName, preview, token]);
+  }, [courseName, enrolledCourses, enrollmentsLoaded, preview, token]);
 
   useEffect(() => {
     if (preview) {
@@ -193,6 +202,10 @@ export function StudentDashboardPage() {
   if (!token && !preview) return <Navigate to="/student-login" replace />;
 
   const toggle = (module: LessonModule) => setDone((current) => {
+    if (!preview && !enrolledCourses.includes(courseName)) {
+      setProgressMessage('Course progress will be saved after you enroll in this course.');
+      return current;
+    }
     const wasDone = current.includes(module.id);
     const next = wasDone ? current.filter((item) => item !== module.id) : [...current, module.id];
     localStorage.setItem(`studentProgress:${courseName}`, JSON.stringify(next));
@@ -235,63 +248,46 @@ export function StudentDashboardPage() {
     }
   };
 
-  const purchaseCourse = async (item: CourseCatalogItem) => {
-    if (!token) return;
+  const purchaseCourseWithWallet = async (item: CourseCatalogItem) => {
+    if (!token || preview) return;
     setPurchaseError('');
     setPurchaseMessage('');
     setPurchasingCourse(item.title);
     try {
-      const orderResponse = await fetch('/api/students/additional-course-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ course: item.title }),
-      });
-      requireStudentSession(orderResponse);
-      const order = await orderResponse.json();
-      if (!orderResponse.ok) throw new Error(order.error || 'Could not start checkout.');
-      if (!(await loadRazorpay()) || !window.Razorpay) throw new Error('Razorpay checkout could not be loaded. Please try again.');
-
-      await new Promise<void>((resolve, reject) => {
-        const checkout = new window.Razorpay!({
-          key: order.razorpayKeyId,
-          amount: order.amount * 100,
-          currency: order.currency,
-          name: 'Nagaika, Nakuli Numerology',
-          description: `${order.course} course${order.priceIsDraft ? ' · draft demo price' : ''}`,
-          order_id: order.orderId,
-          prefill: { name: student.full_name || '', email: student.email || '', contact: student.phone || '' },
-          theme: { color: '#C59B27' },
-          handler: async (payment: { razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string }) => {
-            try {
-              const verifyResponse = await fetch('/api/students/additional-course-payment/verify', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({
-                  course: item.title,
-                  orderId: payment.razorpay_order_id || order.orderId,
-                  paymentId: payment.razorpay_payment_id,
-                  signature: payment.razorpay_signature,
-                }),
-              });
-              requireStudentSession(verifyResponse);
-              const verified = await verifyResponse.json();
-              if (!verifyResponse.ok) throw new Error(verified.error || 'Payment verification failed.');
-              const nextCourses = [...new Set([...enrolledCourses, item.title])];
-              setEnrolledCourses(nextCourses);
-              setCourseName(item.title);
-              setPurchaseMessage(`${item.title} is now added to your courses.`);
-              localStorage.setItem('studentData', JSON.stringify({ ...student, course_interest: item.title }));
-              resolve();
-            } catch (error) {
-              reject(error);
-            }
-          },
-          modal: { ondismiss: () => resolve() },
-        });
-        checkout.open();
-      });
+      const result = await api.purchaseStudentCourseWithWallet(token, item.title);
+      setEnrolledCourses((current) => [...new Set([...current, item.title])]);
+      setCourseName(item.title);
+      setWalletBalancePaise(result.balancePaise);
+      setPurchaseMessage(`${item.title} purchased from your wallet.`);
+      localStorage.setItem('studentData', JSON.stringify({ ...student, course_interest: item.title }));
+      const wallet = await fetch('/api/students/wallet', { headers: { Authorization: `Bearer ${token}` } }).then(requireStudentSession);
+      if (wallet.ok) {
+        const walletData = await wallet.json();
+        setWalletTransactions(walletData.transactions || []);
+      }
     } catch (error) {
-      setPurchaseError(error instanceof Error ? error.message : 'Unable to purchase this course.');
+      setPurchaseError(error instanceof Error ? error.message : 'Wallet course purchase failed.');
+    } finally {
+      setPurchasingCourse('');
+    }
+  };
+
+  const purchaseCourse = async (item: CourseCatalogItem) => {
+    if (!token || preview) return;
+    setPurchaseError('');
+    setPurchaseMessage('');
+    setPurchasingCourse(item.title);
+    try {
+      const request = await api.createStudentCoursePaymentRequest(token, item.title);
+      setCoursePaymentRequests((current) => {
+        const existing = current.filter((entry) => entry.courseName !== item.title);
+        return [{ id: request.id, courseName: item.title, amountInr: item.priceInr, status: request.status, adminNote: null }, ...existing];
+      });
+      setPurchaseMessage(request.alreadyRequested
+        ? `Your request for ${item.title} is already pending. Scan the QR code below to pay.`
+        : `Payment request sent for ${item.title}. Scan the QR code below; access remains pending until Admin confirms payment.`);
+    } catch (error) {
+      setPurchaseError(error instanceof Error ? error.message : 'Unable to request this course.');
     } finally {
       setPurchasingCourse('');
     }
@@ -342,6 +338,20 @@ export function StudentDashboardPage() {
         </div>
       </header>
 
+      <section className="mt-6 grid gap-4 rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-6 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div className="flex items-start gap-4">
+          <div className="rounded-xl bg-[#C59B27]/15 p-3 text-[#E6C76B]"><Wallet size={22} /></div>
+          <div>
+            <p className="text-xs uppercase tracking-[0.2em] text-[#E6C76B]">Student wallet</p>
+            <p className="mt-1 font-serif text-3xl font-bold">₹{(walletBalancePaise / 100).toLocaleString('en-IN')}</p>
+            <p className="mt-1 text-xs text-slate-400">Existing wallet balance remains available. New recharges are temporarily unavailable.</p>
+          </div>
+        </div>
+        {preview && <p className="text-xs text-slate-400">Sign in to view your wallet balance.</p>}
+        {walletMessage && <p role="status" className="sm:col-span-2 text-xs text-[#E6C76B]">{walletMessage}</p>}
+        {walletTransactions.length > 0 && <p className="sm:col-span-2 text-xs text-slate-500">{walletTransactions.length} recent wallet transaction{walletTransactions.length === 1 ? '' : 's'} recorded.</p>}
+      </section>
+
       <section className="mt-6 rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-6 sm:p-8">
         <div className="flex items-center gap-2 text-[#E6C76B]"><Bell size={18}/><h2 className="font-serif text-xl font-bold text-white">Student announcements</h2></div>
         {!announcements.length ? <p className="mt-3 text-sm text-slate-400">There are no announcements yet. New class updates and learning news will appear here.</p> : <div className="mt-4 grid gap-3 md:grid-cols-2">{announcements.slice(0, 6).map((announcement) => <article key={announcement.id} className="rounded-2xl border border-white/10 bg-[#080D18]/60 p-4"><div className="flex flex-wrap justify-between gap-2"><h3 className="font-semibold text-[#F3E5AB]">{announcement.title}</h3><time className="text-[11px] text-slate-500">{new Date(announcement.createdAt).toLocaleDateString()}</time></div><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-300">{announcement.body}</p></article>)}</div>}
@@ -353,8 +363,17 @@ export function StudentDashboardPage() {
           <div className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300"><BookOpen size={16} className="text-[#E6C76B]"/>{enrolledCourses.length} course{enrolledCourses.length === 1 ? '' : 's'} enrolled</div>
         </div>
         <div className="mt-5 flex flex-wrap gap-3">{enrolledCourses.map((title) => <button key={title} type="button" onClick={() => void selectEnrolledCourse(title)} disabled={switchingCourse} className={`rounded-xl border px-4 py-3 text-left text-sm transition ${courseName === title ? 'border-[#E6C76B] bg-[#C59B27]/15 text-[#F3E5AB]' : 'border-white/10 bg-[#080D18]/60 text-slate-300 hover:border-[#C59B27]/60'}`}><span className="block font-semibold">{title}</span><span className="mt-1 block text-xs text-slate-400">{courseName === title ? 'Currently learning' : 'Switch to this course'}</span></button>)}</div>
+        {!preview && enrollmentsLoaded && enrolledCourses.length === 0 && <p className="mt-4 rounded-xl border border-[#C59B27]/30 bg-[#080D18]/60 p-4 text-sm text-slate-300">Your account is ready. Course enrollment and payment can be completed later; you can explore the lesson outlines below in the meantime.</p>}
         <div className="mt-7 border-t border-white/10 pt-6"><div className="flex items-center gap-2"><ShoppingBag size={17} className="text-[#E6C76B]"/><h3 className="font-semibold text-white">Explore more courses</h3></div>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{courseCatalog.filter((item) => !enrolledCourses.includes(item.title)).map((item) => <article key={item.title} className="rounded-2xl border border-white/10 bg-[#080D18]/60 p-5"><div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold text-[#F3E5AB]">{item.title}</h4><p className="mt-1 text-xs text-slate-400">{item.level} · 4 learning modules</p></div><span className="rounded-lg bg-[#C59B27]/15 px-2.5 py-1 text-sm font-bold text-[#E6C76B]">₹{item.priceInr}</span></div><p className="mt-3 text-xs text-slate-400">One-time course fee. Your existing course access and progress stay saved.</p>{item.priceIsDraft && <p className="mt-2 text-xs text-amber-300">Draft demo price · checkout is restricted to Razorpay test mode.</p>}{preview ? <Link to="/student-login" className="mt-4 block w-full rounded-xl bg-[#E6C76B] px-4 py-3 text-center text-sm font-bold text-[#080D18] hover:bg-[#C59B27]">Sign in to purchase</Link> : <button type="button" disabled={purchasingCourse !== ''} onClick={() => void purchaseCourse(item)} className="mt-4 w-full rounded-xl bg-[#E6C76B] px-4 py-3 text-sm font-bold text-[#080D18] hover:bg-[#C59B27] disabled:cursor-wait disabled:opacity-60">{purchasingCourse === item.title ? 'Opening secure checkout…' : `Purchase ${item.title}`}</button>}</article>)}</div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{courseCatalog.filter((item) => !enrolledCourses.includes(item.title)).map((item) => {
+            const request = coursePaymentRequests.find((entry) => entry.courseName === item.title);
+            return <article key={item.title} className="rounded-2xl border border-white/10 bg-[#080D18]/60 p-5"><div className="flex items-start justify-between gap-3"><div><h4 className="font-semibold text-[#F3E5AB]">{item.title}</h4><p className="mt-1 text-xs text-slate-400">{item.level} · 4 learning modules</p></div><span className="rounded-lg bg-[#C59B27]/15 px-2.5 py-1 text-sm font-bold text-[#E6C76B]">₹{item.priceInr}</span></div><p className="mt-3 text-xs text-slate-400">One-time course fee. Your existing course access and progress stay saved.</p>{item.priceIsDraft && <p className="mt-2 text-xs text-amber-300">Draft guide price — wait for the team to confirm the final amount before paying.</p>}{preview ? <Link to="/student-login" className="mt-4 block w-full rounded-xl bg-[#E6C76B] px-4 py-3 text-center text-sm font-bold text-[#080D18] hover:bg-[#C59B27]">Sign in to purchase</Link> : <div className="mt-4 grid gap-2"><button type="button" disabled={purchasingCourse !== '' || request?.status === 'PENDING'} onClick={() => void purchaseCourse(item)} className="w-full rounded-xl bg-[#E6C76B] px-4 py-3 text-sm font-bold text-[#080D18] hover:bg-[#C59B27] disabled:cursor-wait disabled:opacity-60">{purchasingCourse === item.title ? 'Submitting request…' : request?.status === 'PENDING' ? 'Payment request pending' : 'Request course & payment details'}</button><button type="button" disabled={purchasingCourse !== '' || walletBalancePaise < item.priceInr * 100} onClick={() => void purchaseCourseWithWallet(item)} className="w-full rounded-xl border border-[#C59B27]/50 px-4 py-3 text-sm font-semibold text-[#F3E5AB] disabled:cursor-not-allowed disabled:opacity-40">{walletBalancePaise >= item.priceInr * 100 ? `Use wallet · ₹${walletBalancePaise / 100} available` : 'Wallet balance too low'}</button></div>}{request?.status === 'PENDING' && <p className="mt-3 text-xs text-amber-200">Your request is awaiting Admin review. Do not pay the draft guide price; the team will confirm the exact amount and reference first.</p>}{request?.status === 'REJECTED' && <p className="mt-3 text-xs text-rose-200">{request.adminNote || 'Your previous request was not approved. You can submit another request.'}</p>}</article>;
+          })}</div>
+          {coursePaymentRequests.filter((request) => request.status === 'PENDING' && !courseCatalog.find((item) => item.title === request.courseName)?.priceIsDraft).map((request) => (
+            <div key={request.id} className="mt-5 max-w-md">
+              <PaymentQr amountInr={request.amountInr} reference={`COURSE-${request.id}`} />
+            </div>
+          ))}
           {courseCatalog.every((item) => enrolledCourses.includes(item.title)) && <p className="mt-4 text-sm text-emerald-300">You’re enrolled in every course currently available.</p>}
           {purchaseError && <p role="alert" className="mt-4 rounded-xl border border-rose-400/30 bg-rose-950/30 p-3 text-sm text-rose-200">{purchaseError}</p>}
           {purchaseMessage && <p role="status" className="mt-4 rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-3 text-sm text-emerald-200">{purchaseMessage}</p>}
@@ -365,7 +384,7 @@ export function StudentDashboardPage() {
         <div className="rounded-3xl border border-[#C59B27]/30 bg-gradient-to-br from-[#17243A] to-[#111B2D] p-7 sm:p-9">
           <div className="flex items-center gap-2 text-sm text-[#E6C76B]"><Sparkles size={17}/> {course.category}</div>
           <h2 className="mt-4 font-serif text-3xl font-bold text-[#F3E5AB]">{courseName}</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Work through your course lessons and practice activities at your own pace. Your progress is saved to your student account.</p>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Work through your course lessons and practice activities at your own pace. {hasCourseAccess ? 'Your progress is saved to your student account.' : 'Preview the lesson outlines now; progress tracking unlocks after enrollment.'}</p>
           <div className="mt-7 flex flex-wrap items-center gap-4">
             <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-black/40"><div className="h-full rounded-full bg-[#E6C76B] transition-all" style={{ width: `${progress}%` }}/></div>
             <span className="text-sm font-semibold text-[#F3E5AB]">{progress}% complete</span>
@@ -381,12 +400,12 @@ export function StudentDashboardPage() {
       <section className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_.8fr]">
         <div className="rounded-3xl border border-white/10 bg-[#111B2D] p-6 sm:p-8">
           <div className="flex items-center justify-between"><div><p className="text-xs uppercase tracking-widest text-[#E6C76B]">Your curriculum</p><h2 className="mt-2 font-serif text-2xl font-bold">Course modules</h2></div><BookOpen className="text-[#E6C76B]"/></div>
-          <div className="mt-5 space-y-3">{course.modules.map((module, index) => <details key={module.id} className="group rounded-2xl border border-white/10 bg-[#080D18]/60 p-4 transition open:border-[#C59B27]/50"><summary className="flex cursor-pointer list-none items-center gap-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C59B27]/15 text-[#E6C76B]">{done.includes(module.id) ? <CheckCircle2 size={19}/> : String(index + 1).padStart(2, '0')}</span><span className="min-w-0 flex-1"><span className="block font-semibold">{module.title}</span><span className="mt-1 flex items-center gap-1 text-xs text-slate-400"><Clock3 size={12}/> Lesson, video search & practice task</span></span><span className="text-xs text-[#E6C76B]">{done.includes(module.id) ? 'Completed' : 'Open lesson'}</span></summary><div className="mt-4 border-t border-white/10 pt-4 text-sm leading-6 text-slate-300"><p>{module.lesson}</p><p className="mt-3"><strong className="text-[#F3E5AB]">Practice:</strong> {module.activity}</p><div className="mt-4 flex flex-wrap gap-3"><a className="rounded-lg border border-[#C59B27]/50 px-3 py-2 text-xs text-[#F3E5AB]" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(module.search)}`} target="_blank" rel="noreferrer">Find related YouTube lessons ↗</a><button onClick={() => toggle(module)} className="rounded-lg bg-[#C59B27] px-3 py-2 text-xs font-bold text-[#080D18]">{done.includes(module.id) ? 'Mark incomplete' : 'Mark lesson complete'}</button></div></div></details>)}</div>
+          <div className="mt-5 space-y-3">{course.modules.map((module, index) => <details key={module.id} className="group rounded-2xl border border-white/10 bg-[#080D18]/60 p-4 transition open:border-[#C59B27]/50"><summary className="flex cursor-pointer list-none items-center gap-4"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#C59B27]/15 text-[#E6C76B]">{done.includes(module.id) ? <CheckCircle2 size={19}/> : String(index + 1).padStart(2, '0')}</span><span className="min-w-0 flex-1"><span className="block font-semibold">{module.title}</span><span className="mt-1 flex items-center gap-1 text-xs text-slate-400"><Clock3 size={12}/> Lesson, video channel & practice task</span></span><span className="text-xs text-[#E6C76B]">{done.includes(module.id) ? 'Completed' : 'Open lesson'}</span></summary><div className="mt-4 border-t border-white/10 pt-4 text-sm leading-6 text-slate-300"><p>{module.lesson}</p><p className="mt-3"><strong className="text-[#F3E5AB]">Practice:</strong> {module.activity}</p><div className="mt-4 flex flex-wrap gap-3"><a className="rounded-lg border border-[#C59B27]/50 px-3 py-2 text-xs text-[#F3E5AB]" href={YOUTUBE} target="_blank" rel="noreferrer">Open school YouTube channel ↗</a><button disabled={!hasCourseAccess} onClick={() => toggle(module)} className="rounded-lg bg-[#C59B27] px-3 py-2 text-xs font-bold text-[#080D18] disabled:cursor-not-allowed disabled:opacity-50">{hasCourseAccess ? (done.includes(module.id) ? 'Mark incomplete' : 'Mark lesson complete') : 'Enroll to track progress'}</button></div></div></details>)}</div>
           {progressMessage && <p role="status" className="mt-4 text-xs text-[#E6C76B]">{progressMessage}</p>}
         </div>
 
         <aside className="space-y-5">
-          <div className="rounded-3xl border border-white/10 bg-[#111B2D] p-6"><div className="flex items-center gap-2 text-[#E6C76B]"><CirclePlay size={18}/><h2 className="font-bold text-white">Study room</h2></div><p className="mt-3 text-sm leading-6 text-slate-300">Open the school video library or use each lesson’s YouTube search link to find a matching topic.</p><a href={YOUTUBE} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#C59B27] px-4 py-3 text-sm font-bold text-[#080D18]"><CirclePlay size={16}/> Open school channel</a><p className="mt-3 text-xs text-slate-500">Specific video assignments can be added as the course playlist is finalised.</p></div>
+          <div className="rounded-3xl border border-white/10 bg-[#111B2D] p-6"><div className="flex items-center gap-2 text-[#E6C76B]"><CirclePlay size={18}/><h2 className="font-bold text-white">Study room</h2></div><p className="mt-3 text-sm leading-6 text-slate-300">Open the school video library and official YouTube channel for course lessons.</p><a href={YOUTUBE} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#C59B27] px-4 py-3 text-sm font-bold text-[#080D18]"><CirclePlay size={16}/> Open school channel</a><p className="mt-3 text-xs text-slate-500">Specific video assignments can be added as the course playlist is finalised.</p></div>
           <div className="rounded-3xl border border-white/10 bg-[#111B2D] p-6"><div className="flex items-center gap-2 text-[#E6C76B]"><MessageCircle size={18}/><h2 className="font-bold text-white">Learning circle</h2></div><p className="mt-3 text-sm leading-6 text-slate-300">Join the student Telegram group to ask questions, exchange practice readings and hear about new sessions.</p><a href={TELEGRAM} target="_blank" rel="noreferrer" className="mt-4 inline-flex rounded-xl border border-[#C59B27]/60 px-4 py-3 text-sm font-semibold text-[#F3E5AB] hover:bg-[#C59B27]/10">Join Telegram group →</a></div>
           <div className="rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-6">
             <div className="flex items-center gap-2 text-[#E6C76B]"><Award size={18}/><h2 className="font-bold text-white">Course certificate</h2></div>

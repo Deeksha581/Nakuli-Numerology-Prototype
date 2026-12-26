@@ -12,19 +12,70 @@ import {
   BookOpen,
   CheckCircle2,
 } from "lucide-react";
-import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { api } from "../api/client";
+import type { GalleryMediaItem, VideoMediaItem } from "../types";
+
+interface PublishedGalleryCard {
+  id: string;
+  title: string;
+  category: GalleryMediaItem["category"];
+  caption: string;
+  imageUrl: string;
+}
+
 const PHONE = "919845610894";
 const WHATSAPP_LINK = `https://wa.me/${PHONE}?text=${encodeURIComponent(
   "Hello, I would like to know more about your numerology consultation."
 )}`;
 
 // Replace these with your official profile links.
-const YOUTUBE_LINK = "https://www.youtube.com/@NagaikaNakuliNumerology";
-const INSTAGRAM_LINK = "https://www.instagram.com/Nagaika_nakuli_numerology/";
-const LINKEDIN_LINK = "https://www.linkedin.com/company/Nagaika-nakuli-numerology/";
+const YOUTUBE_LINK = "https://www.youtube.com/@NakshatraNumerology";
+const INSTAGRAM_LINK = "https://www.instagram.com/garudanakuli.numerology/";
+const LINKEDIN_LINK = "https://www.linkedin.com/company/garuda-nakuli-nakshatra-numerology/home/?viewAsMember=true";
 
 export function HomeExtraSections() {
   const [activeLifePath, setActiveLifePath] = useState(1);
+  const [galleryItems, setGalleryItems] = useState<PublishedGalleryCard[]>([]);
+  const [galleryLoadFailed, setGalleryLoadFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    api.getMedia()
+      .then(({ gallery, videos }) => {
+        if (!active) return;
+        const publishedImages = (gallery || [])
+          .filter((item) => item.category !== "Testimonials")
+          .map((item) => ({
+            id: `image-${item.id}`,
+            title: item.title,
+            category: item.category,
+            caption: item.caption,
+            imageUrl: item.imageUrl,
+          }));
+        const publishedVideos = (videos || [])
+          .filter((item: VideoMediaItem) => item.category !== "Testimonials")
+          .map((item) => ({
+            id: `video-${item.id}`,
+            title: item.title,
+            category: item.category,
+            caption: item.description,
+            imageUrl: item.thumbnailUrl,
+          }));
+
+        setGalleryItems([...publishedImages, ...publishedVideos].slice(0, 6));
+      })
+      .catch((error: unknown) => {
+        console.error("Unable to load published gallery media:", error);
+        if (active) setGalleryLoadFailed(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const lifePathInfo: Record<number, {
     title: string;
@@ -57,9 +108,8 @@ export function HomeExtraSections() {
                 Consult Our Numerologist
               </h2>
               <p className="mb-6 leading-7 text-slate-300">
-                Get personal numerology guidance through an online video
-                consultation, phone call or WhatsApp conversation.
-                Choose a convenient time to connect.
+                Ask about a personal numerology consultation by video, phone or WhatsApp. Share
+                your question through the enquiry form to discuss the available options.
               </p>
 
               <div className="mb-7 space-y-3 text-slate-300">
@@ -105,8 +155,8 @@ export function HomeExtraSections() {
                 Online Zoom Meetings
               </h3>
               <p className="mb-6 leading-7 text-slate-300">
-                Prefer a face-to-face conversation from home? Request an
-                online meeting. Choose an available time and book your session online.
+                Use the online booking page to review available Zoom appointments or request a
+                different appointment through the enquiry form.
               </p>
               <div className="mb-6 flex items-center gap-3 text-sm text-slate-400">
                 <Clock size={18} />
@@ -287,25 +337,67 @@ export function HomeExtraSections() {
       </section>
 
 {/* GALLERY SECTION */}
-<section className="border-y border-slate-800 bg-[#080D18] px-5 py-20">
-  <div className="mx-auto max-w-6xl">
+     <section className="border-y border-slate-800 bg-[#080D18] px-5 py-20">
+       <div className="mx-auto max-w-6xl">
+         <div className="mb-10 text-center">
+           <p className="mb-3 text-xs font-bold uppercase tracking-[3px] text-[#E6C76B]">
+             Learning &amp; Consultation Gallery
+           </p>
+           <h2 className="text-3xl font-bold text-white">Gallery</h2>
+           <p className="mt-3 text-sm text-slate-400">
+             Published event and consultation photos and videos.
+           </p>
+         </div>
 
-    <div className="mb-10 text-center">
-      <p className="mb-3 text-xs font-bold uppercase tracking-[3px] text-[#E6C76B]">
-        Learning & Consultation Gallery
-      </p>
-      <h2 className="text-3xl font-bold text-white">
-        Gallery
-      </h2>
-      <p className="mt-3 text-sm text-slate-400">
-        Photos and videos will appear here when they are published.
-      </p>
-    </div>
-    <p className="rounded-xl border border-slate-700 bg-[#111B2D] px-6 py-10 text-center text-sm text-slate-400">
-      Authentic gallery media is being prepared. Check back soon.
-    </p>
-  </div>
-</section>
+         {galleryLoadFailed ? (
+           <p role="status" className="rounded-xl border border-slate-700 bg-[#111B2D] px-6 py-10 text-center text-sm text-slate-400">
+             Gallery media is temporarily unavailable. Please try again later.
+           </p>
+         ) : galleryItems.length > 0 ? (
+           <>
+             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+               {galleryItems.map((item) => (
+                 <Link
+                   key={item.id}
+                   to="/media"
+                   className="group overflow-hidden rounded-2xl border border-slate-700 bg-[#111B2D] transition hover:border-[#C59B27]"
+                 >
+                   <img
+                     src={item.imageUrl}
+                     alt={item.title}
+                     loading="lazy"
+                     className="aspect-video w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                   />
+                   <div className="p-5">
+                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E6C76B]">
+                       {item.category}
+                     </span>
+                     <h3 className="mt-2 text-lg font-bold text-white">{item.title}</h3>
+                     {item.caption && (
+                       <p className="mt-2 line-clamp-3 text-sm leading-6 text-slate-400">
+                         {item.caption}
+                       </p>
+                     )}
+                   </div>
+                 </Link>
+               ))}
+             </div>
+             <div className="mt-8 text-center">
+               <Link
+                 to="/media"
+                 className="inline-flex items-center gap-2 rounded-xl border border-[#C59B27] px-5 py-3 text-sm font-semibold text-[#E6C76B] transition hover:bg-[#C59B27]/10"
+               >
+                 View All Photos &amp; Videos <ArrowRight size={17} />
+               </Link>
+             </div>
+           </>
+         ) : (
+           <p className="rounded-xl border border-dashed border-slate-700 bg-[#111B2D] px-6 py-10 text-center text-sm text-slate-400">
+             No event or consultation media has been published yet. Published items from the Media gallery will appear here.
+           </p>
+         )}
+       </div>
+     </section>
 
       {/* FINAL CALL TO ACTION */}
       <section className="px-5 pb-20">

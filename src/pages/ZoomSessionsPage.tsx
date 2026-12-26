@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarDays, CheckCircle2, Clock3, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, type ZoomSessionItem } from '../api/client';
+import { useLanguage } from '../i18n/LanguageContext';
 
 export function ZoomSessionsPage() {
+  const { t } = useLanguage();
   const [sessions, setSessions] = useState<ZoomSessionItem[]>([]);
   const [selected, setSelected] = useState<ZoomSessionItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,9 +53,9 @@ export function ZoomSessionsPage() {
           <span className="inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-4 py-2 text-xs font-bold uppercase tracking-widest text-[#E6C76B]">
             <Video size={15} /> Online appointments
           </span>
-          <h1 className="mt-5 font-display text-3xl font-bold text-[#F3E5AB] sm:text-5xl">Book a Zoom Session</h1>
+          <h1 className="mt-5 font-display text-3xl font-bold text-[#F3E5AB] sm:text-5xl">{t('Online Numerology Consultation')}</h1>
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-[#B9C2D0]">
-            Choose an available session time and enter your contact details. The Zoom link is shared after your booking is confirmed.
+            {t('Check the listed Zoom appointments and choose a session that suits you. If none are available, send an enquiry to ask about an appointment.')}
           </p>
         </div>
 

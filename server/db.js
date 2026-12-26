@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE } from '../shared/pricing.js';
 
 let dbInstance = null;
 
@@ -31,6 +32,16 @@ export function getDb() {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS compatibility_offer_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      normalized_email TEXT NOT NULL UNIQUE,
+      normalized_phone TEXT NOT NULL UNIQUE,
+      enquiry_id INTEGER NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (enquiry_id) REFERENCES enquiries(id)
+    );
+
     CREATE TABLE IF NOT EXISTS bookings (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reference_code TEXT NOT NULL UNIQUE,
@@ -51,6 +62,19 @@ export function getDb() {
       payment_txn_id TEXT,
       notes TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS booking_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      booking_id INTEGER NOT NULL,
+      reminder_type TEXT NOT NULL,
+      schedule_key TEXT NOT NULL,
+      delivery_mode TEXT NOT NULL,
+      status TEXT NOT NULL,
+      error_message TEXT,
+      created_at TEXT NOT NULL,
+      UNIQUE(booking_id, reminder_type, schedule_key),
+      FOREIGN KEY (booking_id) REFERENCES bookings(id)
     );
 
     CREATE TABLE IF NOT EXISTS otp_codes (
@@ -160,6 +184,51 @@ export function getDb() {
       role TEXT NOT NULL DEFAULT 'STUDENT',
       date_of_birth TEXT,
       created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS wallet_accounts (
+      user_id INTEGER PRIMARY KEY,
+      balance_paise INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES portal_users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS wallet_transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      type TEXT NOT NULL,
+      amount_paise INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      description TEXT,
+      payment_order_id TEXT,
+      payment_txn_id TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES portal_users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS customer_wallet_booking_requests (
+      user_id INTEGER NOT NULL,
+      request_id TEXT NOT NULL,
+      booking_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, request_id),
+      FOREIGN KEY (user_id) REFERENCES portal_users(id),
+      FOREIGN KEY (booking_id) REFERENCES bookings(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS numerologist_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      title TEXT,
+      bio TEXT,
+      photo_url TEXT,
+      email TEXT,
+      phone TEXT,
+      specialties TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      display_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
     );
 
     -- STUDENT PROFILE
@@ -307,6 +376,19 @@ export function getDb() {
     'Aarav & Meera Sharma', 'Horizon FinTech Pvt Ltd', 'Divya R. Nair', 'Suresh K. Patel'
   );
 
+  const bookingColumns = db.prepare('PRAGMA table_info(bookings)').all().map((column) => column.name);
+  if (!bookingColumns.includes('appointment_status')) {
+    db.exec("ALTER TABLE bookings ADD COLUMN appointment_status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT'");
+    db.exec(`
+      UPDATE bookings SET appointment_status = 'CONFIRMED'
+      WHERE payment_status IN ('PAID', 'WAIVED_CONFIRMED')
+    `);
+    db.exec(`
+      UPDATE bookings SET appointment_status = 'CANCELLED'
+      WHERE payment_status = 'CANCELLED'
+    `);
+  }
+
   try {
     db.exec('ALTER TABLE chat_sessions ADD COLUMN question TEXT');
   } catch {
@@ -413,6 +495,32 @@ export function getDb() {
       PRIMARY KEY (student_id, course_name),
       FOREIGN KEY (student_id) REFERENCES portal_users(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS student_course_payment_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL,
+      course_name TEXT NOT NULL,
+      amount_inr INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      admin_note TEXT,
+      requested_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      UNIQUE(student_id, course_name),
+      FOREIGN KEY (student_id) REFERENCES portal_users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS media_membership_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL,
+      payment_reference TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      access_token TEXT UNIQUE,
+      requested_at TEXT NOT NULL,
+      reviewed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_media_membership_requests_email
+      ON media_membership_requests(email, status);
   `);
 
   // Existing student accounts keep their original paid course after upgrade.
@@ -432,52 +540,75 @@ export function getDb() {
     const now = new Date().toISOString();
     insertSetting.run(
       'ADMIN_ALERT_EMAIL',
-      process.env.ADMIN_ALERT_EMAIL || 'contact@numerologybangalore.in',
-      now
-    );
-    insertSetting.run(
-      'ADMIN_ALERT_PHONE',
-      process.env.ADMIN_ALERT_PHONE || '+919845610894',
+      process.env.ADMIN_ALERT_EMAIL || 'info@nakshatranumerology.in',
       now
     );
     insertSetting.run('SMTP_HOST', process.env.SMTP_HOST || 'smtp.gmail.com', now);
     insertSetting.run('SMTP_PORT', process.env.SMTP_PORT || '587', now);
-    insertSetting.run('SMTP_USER', process.env.SMTP_USER || '', now);
+    insertSetting.run('SMTP_USER', process.env.SMTP_USER || 'info@nakshatranumerology.in', now);
     insertSetting.run('SMTP_PASS', process.env.SMTP_PASS || '', now);
     insertSetting.run('SMTP_SECURE', process.env.SMTP_SECURE || 'false', now);
     insertSetting.run(
       'SMTP_FROM',
-      process.env.SMTP_FROM || 'Nagaika Numerology <notifications@numerologybangalore.in>',
+      process.env.SMTP_FROM || 'Nakshatra Numerology <info@nakshatranumerology.in>',
       now
     );
-    insertSetting.run('SMS_PROVIDER', process.env.SMS_PROVIDER || 'twilio', now);
-    insertSetting.run('TWILIO_ACCOUNT_SID', process.env.TWILIO_ACCOUNT_SID || '', now);
-    insertSetting.run('TWILIO_AUTH_TOKEN', process.env.TWILIO_AUTH_TOKEN || '', now);
-    insertSetting.run('TWILIO_PHONE_NUMBER', process.env.TWILIO_PHONE_NUMBER || '', now);
-    insertSetting.run(
-      'RAZORPAY_KEY_ID',
-      process.env.RAZORPAY_KEY_ID || 'rzp_test_NagaikaDemo',
-      now
-    );
-    insertSetting.run('RAZORPAY_KEY_SECRET', process.env.RAZORPAY_KEY_SECRET || '', now);
-    insertSetting.run('PAYPAL_CLIENT_ID', process.env.PAYPAL_CLIENT_ID || 'sb', now);
     insertSetting.run('WHATSAPP_NUMBER', process.env.WHATSAPP_NUMBER || '919845610894', now);
     insertSetting.run(
       'INSTAGRAM_URL',
-      'https://www.instagram.com/Nagaika_nakuli_numerology/',
+      'https://www.instagram.com/garudanakuli.numerology/',
       now
     );
     insertSetting.run(
       'LINKEDIN_URL',
-      'https://www.linkedin.com/company/Nagaika-nakuli-numerology/',
+      'https://www.linkedin.com/company/garuda-nakuli-nakshatra-numerology/home/?viewAsMember=true',
       now
     );
     insertSetting.run(
       'YOUTUBE_URL',
-      'https://www.youtube.com/@NagaikaNakuliNumerology',
+      'https://www.youtube.com/@NakshatraNumerology',
       now
     );
   }
+  db.prepare(
+    `INSERT OR IGNORE INTO system_settings (key, value, updated_at)
+     VALUES (?, ?, ?)`
+  ).run(
+    'MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE',
+    MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE,
+    new Date().toISOString()
+  );
+
+  const updateSetting = db.prepare(
+    'UPDATE system_settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?'
+  );
+  const now = new Date().toISOString();
+  updateSetting.run(
+    'https://www.instagram.com/garudanakuli.numerology/',
+    now,
+    'INSTAGRAM_URL',
+    'https://www.instagram.com/Garuda_nakuli_numerology/'
+  );
+  updateSetting.run(
+    'https://www.linkedin.com/company/garuda-nakuli-nakshatra-numerology/home/?viewAsMember=true',
+    now,
+    'LINKEDIN_URL',
+    'https://www.linkedin.com/company/Garuda-nakuli-numerology/'
+  );
+  updateSetting.run(
+    'https://www.youtube.com/@NakshatraNumerology',
+    now,
+    'YOUTUBE_URL',
+    'https://www.youtube.com/@GarudaNakuliNumerology'
+  );
+  db.prepare(`
+    DELETE FROM system_settings
+    WHERE key IN (
+      'ADMIN_ALERT_PHONE', 'SMS_PROVIDER', 'TWILIO_ACCOUNT_SID',
+      'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'RAZORPAY_KEY_ID',
+      'RAZORPAY_KEY_SECRET', 'PAYPAL_CLIENT_ID'
+    )
+  `).run();
 
   dbInstance = db;
   return db;

@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AboutPage } from './pages/AboutPage';
 import { AdminPage } from './pages/AdminPage';
@@ -11,7 +11,6 @@ import { MarriageCompatibilityPage } from './pages/MarriageCompatibilityPage';
 import { ServicesPage } from './pages/ServicesPage';
 import { WhyChooseUsPage } from './pages/WhyChooseUsPage';
 import { CalculatorPage } from './pages/CalculatorPage';
-import { FreeKundaliPage } from './pages/FreeKundaliPage';
 import { HoroscopePage } from './pages/HoroscopePage';
 import { StudentAuthPage } from './pages/StudentAuthPage';
 import { StudentDashboardPage } from './pages/StudentDashboardPage';
@@ -21,12 +20,16 @@ import { ZoomSessionsPage } from './pages/ZoomSessionsPage';
 import { AnandRamProfilePage } from './pages/AnandRamProfilePage';
 import { FreeNumerologyReportPage } from './pages/FreeNumerologyReportPage';
 import { NumerologyGuidesPage } from './pages/NumerologyGuidesPage';
+import { KundaliMatchingPage } from './pages/KundaliMatchingPage';
+import { CustomerWalletPage } from './pages/CustomerWalletPage';
+import { LanguageProvider } from './i18n/LanguageContext';
 
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
+    <LanguageProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/anand-ram-palisetty" element={<AnandRamProfilePage />} />
@@ -41,16 +44,19 @@ export function App() {
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="/calculators" element={<CalculatorPage />} />
-          <Route path="/free-kundali" element={<FreeKundaliPage />} />
+          <Route path="/kundali-matching" element={<KundaliMatchingPage />} />
+          <Route path="/free-kundali" element={<Navigate to="/free-numerology-report" replace />} />
           <Route path="/horoscope" element={<HoroscopePage />} />
           <Route path="/student-login" element={<StudentAuthPage />} />
           <Route path="/student-dashboard" element={<StudentDashboardPage />} />
+          <Route path="/customer-wallet" element={<CustomerWalletPage />} />
           <Route path="/explore" element={<ExplorePage />} />
           <Route path="/today" element={<TodayPage />} />
           <Route path="/zoom-sessions" element={<ZoomSessionsPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </LanguageProvider>
   );
 }
 

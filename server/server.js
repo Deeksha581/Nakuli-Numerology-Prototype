@@ -7,5 +7,5 @@ getDb();
 const app = createApp();
 
 app.listen(PORT, () => {
-  console.log(`Nagaika, Nakuli, Nakshatra Numerology API server listening on http://localhost:${PORT}`);
+  console.log(`Garuda Nakuli & Nakshatra Numerology API server listening on http://localhost:${PORT}`);
 });

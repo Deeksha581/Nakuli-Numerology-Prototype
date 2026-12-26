@@ -29,7 +29,6 @@ const genZServices = [
   { name: "Lo Shu Grid Reading", price: 79 },
   { name: "Career Insights", price: 99 },
   { name: "Love Compatibility", price: 99 },
-  { name: "Mobile Number Analysis", price: 99 },
   { name: "Name Numerology", price: 149 },
   { name: "Name Correction", price: 199 },
   { name: "Baby Name Suggestions", price: 199 },
@@ -46,7 +45,6 @@ const adultServices = [
   { name: "Lo Shu Grid Analysis", price: 299 },
   { name: "Career & Business Guidance", price: 499 },
   { name: "Love & Marriage Compatibility", price: 499 },
-  { name: "Mobile Number Numerology", price: 399 },
   { name: "Personal Name Analysis", price: 499 },
   { name: "Name Correction", price: 799 },
   { name: "Baby Name Consultation", price: 999 },
@@ -61,7 +59,7 @@ const genZPlans: Plan[] = [
     name: "Know Your Vibe",
     price: 99,
     label: "STARTER",
-    description: "For a quick introduction to numerology.",
+    description: "A starting option covering the listed number themes and personality notes.",
     features: [
       "Mulank and Bhagyank",
       "Personality insights",
@@ -72,7 +70,7 @@ const genZPlans: Plan[] = [
     name: "Love & Career Decode",
     price: 199,
     label: "POPULAR",
-    description: "For relationship and career insights.",
+    description: "A bundle of the relationship, career, Lo Shu and Personal Year items listed below.",
     features: [
       "Love compatibility",
       "Career insights",
@@ -84,7 +82,7 @@ const genZPlans: Plan[] = [
     name: "Your Life Blueprint",
     price: 299,
     label: "PREMIUM",
-    description: "Discover your complete numerology profile.",
+    description: "A packaged review of the date-of-birth and name topics listed below.",
     features: [
       "Complete DOB analysis",
       "Name numerology",
@@ -97,7 +95,7 @@ const genZPlans: Plan[] = [
     name: "1:1 Numerology Session",
     price: 599,
     label: "PERSONAL SESSION",
-    description: "A personalised one-to-one consultation.",
+    description: "A scheduled one-to-one video session with the listed report and Q&A items.",
     features: [
       "30-minute video consultation",
       "Personalised reading",
@@ -168,29 +166,53 @@ const GenZPricingSection: React.FC = () => {
   const plans = isGenZ ? genZPlans : adultPlans;
 
   const selectPlanUrl = (name: string, price: number) =>
-    `/enquiry?plan=${encodeURIComponent(name)}&price=${price}&category=${audience}`;
+    `/contact?plan=${encodeURIComponent(name)}&price=${price}&category=${audience}`;
 
   return (
-    <section className="py-20 px-4 bg-[#F8F5ED]">
+    <section className="bg-[#080D18] px-4 py-20 text-white">
       <div className="max-w-7xl mx-auto">
 
         {/* Main Heading */}
         <div className="text-center mb-14">
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#EEE6D2] text-[#96752E] px-5 py-2 text-sm font-semibold mb-5">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-5 py-2 text-sm font-semibold text-[#E6C76B]">
             <Sparkles size={17} />
             DISCOVER YOUR NUMBERS
           </div>
 
-          <h2 className="text-3xl md:text-5xl font-bold text-[#101827] mb-5">
+          <h2 className="mb-5 text-3xl font-bold text-white md:text-5xl">
             Choose Your Numerology Journey
           </h2>
 
-          <p className="text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            Personalised numerology services and packages designed
-            for every stage of your life.
+          <p className="mx-auto max-w-2xl leading-relaxed text-slate-300">
+            Start with free tools and a basic birth-date report, or enquire about a
+            personalized reading, consultation or detailed PDF report.
           </p>
 
-          <div className="w-24 h-1 bg-[#C9A44C] mx-auto mt-7 rounded-full" />
+          <div className="mx-auto mt-7 h-1 w-24 rounded-full bg-[#C59B27]" />
+        </div>
+
+        <div className="mx-auto mb-12 grid max-w-5xl gap-5 md:grid-cols-2">
+          <article className="rounded-2xl border border-slate-700 bg-[#111B2D] p-6">
+            <h3 className="text-lg font-bold text-[#E6C76B]">Free to use</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              All five online calculators and the basic birth-date report are free.
+              The report can be printed or saved as a PDF.
+            </p>
+            <Link
+              to="/free-numerology-report"
+              className="mt-4 inline-flex font-semibold text-[#E6C76B] underline"
+            >
+              Open the free report
+            </Link>
+          </article>
+          <article className="rounded-2xl border border-slate-700 bg-[#111B2D] p-6">
+            <h3 className="text-lg font-bold text-[#E6C76B]">Paid, personalized work</h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              Paid options cover consultant-led analysis, consultations and custom
+              PDF reports when listed in a package. Prices below are enquiry guide
+              prices; the team confirms the deliverables and final price before payment.
+            </p>
+          </article>
         </div>
 
         {/* Age Category Selection */}
@@ -198,30 +220,29 @@ const GenZPricingSection: React.FC = () => {
           <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
 
             {/* Gen Z Card */}
-            <div className="bg-white rounded-3xl p-8 md:p-10 shadow-lg border border-[#E8DDBF] text-center hover:shadow-xl hover:-translate-y-1 transition duration-300">
-              <div className="w-16 h-16 rounded-full bg-[#F3EBD8] flex items-center justify-center mx-auto mb-6">
-                <Sparkles className="text-[#A9822E]" size={30} />
+            <div className="rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-8 text-center shadow-lg transition duration-300 hover:-translate-y-1 hover:border-[#C59B27] hover:shadow-xl md:p-10">
+              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#25334A]">
+                <Sparkles className="text-[#E6C76B]" size={30} />
               </div>
 
-              <span className="text-xs tracking-[3px] font-bold text-[#A9822E]">
+              <span className="text-xs font-bold tracking-[3px] text-[#E6C76B]">
                 YOUNG & BOLD
               </span>
 
-              <h3 className="text-2xl md:text-3xl font-bold text-[#101827] mt-3 mb-3">
+              <h3 className="mb-3 mt-3 text-2xl font-bold text-white md:text-3xl">
                 Gen Z Numerology Club
               </h3>
 
-              <p className="text-gray-500 mb-5">
+              <p className="mb-5 text-slate-400">
                 Age group: 18–29 years
               </p>
 
-              <div className="text-3xl font-bold text-[#A9822E] mb-5">
+              <div className="mb-5 text-3xl font-bold text-[#E6C76B]">
                 Affordable Pricing
               </div>
 
-              <p className="text-gray-600 leading-relaxed mb-8">
-                Explore your personality, relationships, career and
-                life path with budget-friendly numerology packages.
+              <p className="mb-8 leading-relaxed text-slate-300">
+                Review the listed packages for name, relationship, career and date-of-birth topics.
               </p>
 
               <button
@@ -229,7 +250,7 @@ const GenZPricingSection: React.FC = () => {
                   setAudience("genz");
                   setShowServices(true);
                 }}
-                className="w-full bg-[#101827] hover:bg-[#C9A44C] text-white font-semibold py-4 rounded-xl transition duration-300"
+                className="w-full rounded-xl bg-[#C59B27] py-4 font-semibold text-slate-950 transition duration-300 hover:bg-[#E6C76B]"
               >
                 Explore Gen Z Plans
                 <ArrowRight className="inline ml-2" size={18} />
@@ -237,30 +258,29 @@ const GenZPricingSection: React.FC = () => {
             </div>
 
             {/* Adults Card */}
-            <div className="bg-white rounded-3xl p-8 md:p-10 shadow-lg border border-[#E8DDBF] text-center hover:shadow-xl hover:-translate-y-1 transition duration-300">
-              <div className="w-16 h-16 rounded-full bg-[#F3EBD8] flex items-center justify-center mx-auto mb-6">
-                <Crown className="text-[#A9822E]" size={30} />
+            <div className="rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-8 text-center shadow-lg transition duration-300 hover:-translate-y-1 hover:border-[#C59B27] hover:shadow-xl md:p-10">
+              <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-[#25334A]">
+                <Crown className="text-[#E6C76B]" size={30} />
               </div>
 
-              <span className="text-xs tracking-[3px] font-bold text-[#A9822E]">
+              <span className="text-xs font-bold tracking-[3px] text-[#E6C76B]">
                 EXPERIENCE & GROWTH
               </span>
 
-              <h3 className="text-2xl md:text-3xl font-bold text-[#101827] mt-3 mb-3">
+              <h3 className="mb-3 mt-3 text-2xl font-bold text-white md:text-3xl">
                 Premium Numerology
               </h3>
 
-              <p className="text-gray-500 mb-5">
+              <p className="mb-5 text-slate-400">
                 Age group: 30 years and above
               </p>
 
-              <div className="text-3xl font-bold text-[#A9822E] mb-5">
+              <div className="mb-5 text-3xl font-bold text-[#E6C76B]">
                 Premium Pricing
               </div>
 
-              <p className="text-gray-600 leading-relaxed mb-8">
-                Get detailed insights into personal life, career,
-                business, relationships and future planning.
+              <p className="mb-8 leading-relaxed text-slate-300">
+                Compare the listed packages for personal, career, business and relationship topics.
               </p>
 
               <button
@@ -268,7 +288,7 @@ const GenZPricingSection: React.FC = () => {
                   setAudience("adults");
                   setShowServices(true);
                 }}
-                className="w-full bg-[#C9A44C] hover:bg-[#A9822E] text-white font-semibold py-4 rounded-xl transition duration-300"
+                className="w-full rounded-xl bg-[#C59B27] py-4 font-semibold text-slate-950 transition duration-300 hover:bg-[#E6C76B]"
               >
                 Explore Premium Plans
                 <ArrowRight className="inline ml-2" size={18} />
@@ -282,26 +302,26 @@ const GenZPricingSection: React.FC = () => {
           <div>
             <button
               onClick={() => setAudience(null)}
-              className="flex items-center gap-2 text-[#96752E] font-semibold mb-10 hover:text-[#101827] transition"
+              className="mb-10 flex items-center gap-2 font-semibold text-[#E6C76B] transition hover:text-white"
             >
               <ArrowLeft size={18} />
               Back to age categories
             </button>
 
             <div className="text-center mb-10">
-              <div className="inline-flex items-center gap-2 bg-[#EEE6D2] text-[#96752E] rounded-full px-5 py-2 mb-5 text-sm font-semibold">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-5 py-2 text-sm font-semibold text-[#E6C76B]">
                 {isGenZ ? <Sparkles size={17} /> : <Crown size={17} />}
                 {isGenZ ? "18–29 YEARS" : "30 YEARS AND ABOVE"}
               </div>
 
-              <h3 className="text-3xl md:text-4xl font-bold text-[#101827]">
+              <h3 className="text-3xl font-bold text-white md:text-4xl">
                 {isGenZ ? "Gen Z Plans" : "Premium Adult Plans"}
               </h3>
 
-              <p className="text-gray-600 mt-3">
+              <p className="mt-3 text-slate-300">
                 {isGenZ
-                  ? "Affordable numerology readings for your next chapter."
-                  : "Detailed numerology services for your personal and professional journey."}
+                  ? "Compare the listed guide prices and ask us to confirm the reading or consultation details."
+                  : "Review the guide prices for personal and professional numerology options; final details are confirmed before payment."}
               </p>
             </div>
 
@@ -312,7 +332,7 @@ const GenZPricingSection: React.FC = () => {
                 className={`px-7 py-3 rounded-xl font-semibold transition ${
                   showServices
                     ? "bg-[#101827] text-white shadow-md"
-                    : "bg-white text-[#101827] border border-[#D8CBAA]"
+                    : "border border-slate-700 bg-[#111B2D] text-slate-300"
                 }`}
               >
                 Individual Services
@@ -323,7 +343,7 @@ const GenZPricingSection: React.FC = () => {
                 className={`px-7 py-3 rounded-xl font-semibold transition ${
                   !showServices
                     ? "bg-[#101827] text-white shadow-md"
-                    : "bg-white text-[#101827] border border-[#D8CBAA]"
+                    : "border border-slate-700 bg-[#111B2D] text-slate-300"
                 }`}
               >
                 Combo Offers
@@ -336,16 +356,16 @@ const GenZPricingSection: React.FC = () => {
                 {services.map((service) => (
                   <div
                     key={service.name}
-                    className="bg-white rounded-2xl p-6 shadow-md border border-[#E8DDBF] flex flex-col hover:shadow-xl transition duration-300"
+                    className="flex flex-col rounded-2xl border border-slate-700 bg-[#111B2D] p-6 shadow-md transition duration-300 hover:border-[#C59B27] hover:shadow-xl"
                   >
                     <div className="flex items-start justify-between gap-3 mb-5">
-                      <h4 className="font-bold text-[#101827]">
+                      <h4 className="font-bold text-white">
                         {service.name}
                       </h4>
                       <Compass className="text-[#C9A44C] shrink-0" size={21} />
                     </div>
 
-                    <div className="text-2xl font-bold text-[#A9822E] mb-6">
+                    <div className="mb-6 text-2xl font-bold text-[#E6C76B]">
                       {formatPrice(service.price)}
                     </div>
 
@@ -353,7 +373,7 @@ const GenZPricingSection: React.FC = () => {
                       to={selectPlanUrl(service.name, service.price)}
                       className="mt-auto block text-center bg-[#101827] hover:bg-[#C9A44C] text-white font-semibold py-3 rounded-xl transition"
                     >
-                      {service.price === 0 ? "Get Free Reading" : "Book Now"}
+                      {service.price === 0 ? "Ask About Free Reading" : "Enquire"}
                     </Link>
                   </div>
                 ))}
@@ -366,34 +386,34 @@ const GenZPricingSection: React.FC = () => {
                 {plans.map((plan, index) => (
                   <div
                     key={plan.name}
-                    className={`bg-white rounded-3xl p-7 shadow-lg border flex flex-col hover:-translate-y-1 transition duration-300 ${
+                    className={`flex flex-col rounded-3xl border bg-[#111B2D] p-7 shadow-lg transition duration-300 hover:-translate-y-1 ${
                       index === 1
-                        ? "border-[#C9A44C] ring-1 ring-[#C9A44C]"
-                        : "border-[#E8DDBF]"
+                        ? "border-[#C59B27] ring-1 ring-[#C59B27]"
+                        : "border-slate-700"
                     }`}
                   >
                     <div className="flex justify-between items-center mb-6">
-                      <span className="text-xs font-bold tracking-wider text-[#96752E] bg-[#F3EBD8] px-3 py-2 rounded-full">
+                      <span className="rounded-full border border-[#C59B27]/30 bg-[#25334A] px-3 py-2 text-xs font-bold tracking-wider text-[#E6C76B]">
                         {plan.label}
                       </span>
 
                       {index === 1 ? (
-                        <Star className="text-[#C9A44C]" size={22} />
+                        <Star className="text-[#E6C76B]" size={22} />
                       ) : (
-                        <Sparkles className="text-[#C9A44C]" size={22} />
+                        <Sparkles className="text-[#E6C76B]" size={22} />
                       )}
                     </div>
 
-                    <h4 className="text-xl font-bold text-[#101827] mb-3">
+                    <h4 className="mb-3 text-xl font-bold text-white">
                       {plan.name}
                     </h4>
 
-                    <div className="text-3xl font-bold text-[#A9822E] mb-5">
+                    <div className="mb-5 text-3xl font-bold text-[#E6C76B]">
                       {formatPrice(plan.price)}
                     </div>
 
                     {plan.description && (
-                      <p className="text-sm text-gray-500 mb-5">
+                      <p className="mb-5 text-sm text-slate-400">
                         {plan.description}
                       </p>
                     )}
@@ -402,11 +422,11 @@ const GenZPricingSection: React.FC = () => {
                       {plan.features.map((feature) => (
                         <div
                           key={feature}
-                          className="flex gap-2 text-sm text-gray-700"
+                          className="flex gap-2 text-sm text-slate-300"
                         >
                           <CheckCircle
                             size={17}
-                            className="text-[#A9822E] shrink-0 mt-0.5"
+                            className="mt-0.5 shrink-0 text-[#E6C76B]"
                           />
                           <span>{feature}</span>
                         </div>
@@ -415,9 +435,9 @@ const GenZPricingSection: React.FC = () => {
 
                     <Link
                       to={selectPlanUrl(plan.name, plan.price)}
-                      className="mt-auto block text-center bg-[#101827] hover:bg-[#C9A44C] text-white font-semibold py-3 rounded-xl transition"
+                      className="mt-auto block rounded-xl bg-[#C59B27] py-3 text-center font-semibold text-slate-950 transition hover:bg-[#E6C76B]"
                     >
-                      Select This Plan
+                      Enquire About This Plan
                       <ArrowRight className="inline ml-2" size={17} />
                     </Link>
                   </div>
@@ -428,21 +448,20 @@ const GenZPricingSection: React.FC = () => {
         )}
 
         {/* Contact Section */}
-        <div className="text-center mt-16 bg-white rounded-3xl p-8 md:p-10 shadow-md border border-[#E8DDBF]">
-          <Heart className="text-[#C9A44C] mx-auto mb-4" size={30} />
+        <div className="mt-16 rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-8 text-center shadow-md md:p-10">
+          <Heart className="mx-auto mb-4 text-[#E6C76B]" size={30} />
 
-          <h3 className="text-2xl font-bold text-[#101827] mb-3">
+          <h3 className="mb-3 text-2xl font-bold text-white">
             Need Help Choosing Your Plan?
           </h3>
 
-          <p className="text-gray-600 mb-6 max-w-xl mx-auto">
-            Connect with us to find the right numerology service
-            for your personal journey.
+          <p className="mx-auto mb-6 max-w-xl text-slate-300">
+            Contact us with your question if you need help reviewing the available numerology options.
           </p>
 
           <Link
             to="/contact"
-            className="inline-flex items-center gap-2 bg-[#101827] hover:bg-[#C9A44C] text-white px-8 py-3 rounded-xl font-semibold transition"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#C59B27] px-8 py-3 font-semibold text-slate-950 transition hover:bg-[#E6C76B]"
           >
             Contact Us
             <ArrowRight size={18} />

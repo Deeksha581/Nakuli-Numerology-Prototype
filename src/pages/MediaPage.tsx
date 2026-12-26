@@ -14,43 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { PaymentQr } from '../components/PaymentQr';
 import type { GalleryMediaItem, VideoMediaItem } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 type MediaCategory = 'All' | 'Events' | 'Consultations' | 'Testimonials';
 
 const MEMBERSHIP_PRICE_INR = 20;
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => {
-      open: () => void;
-      on: (event: string, handler: (resp: unknown) => void) => void;
-    };
-  }
-}
-
-function loadRazorpayCheckoutScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (window.Razorpay) {
-      resolve(true);
-      return;
-    }
-    const existing = document.querySelector(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(true));
-      existing.addEventListener('error', () => resolve(false));
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
 
 function toEmbedUrl(rawUrl: string): { url: string; sourceType: 'youtube' | 'vimeo' | 'mp4' } {
   const trimmed = rawUrl.trim();
@@ -115,26 +85,22 @@ function generateVideoThumbnail(file: File): Promise<string> {
 }
 
 export function MediaPage() {
+  const { t } = useLanguage();
   const [videos, setVideos] = useState<VideoMediaItem[]>([]);
   const [gallery, setGallery] = useState<GalleryMediaItem[]>([]);
   const [filter, setFilter] = useState<MediaCategory>('All');
   const [activeVideo, setActiveVideo] = useState<VideoMediaItem | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
-  // ₹20 Membership State for YouTube videos
-  const [hasMemberPass, setHasMemberPass] = useState<boolean>(() => {
-    try {
-      return Boolean(localStorage.getItem('nakuli_yt_member_pass'));
-    } catch {
-      return false;
-    }
-  });
+  const [hasMemberPass, setHasMemberPass] = useState(false);
   const [showMembershipModal, setShowMembershipModal] = useState(false);
   const [memberEmail, setMemberEmail] = useState('');
-  const [memberPhone, setMemberPhone] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [memberAccessCode, setMemberAccessCode] = useState('');
   const [memberError, setMemberError] = useState('');
-  const [purchasingMembership, setPurchasingMembership] = useState(false);
-  const [pendingVideoAfterUnlock, setPendingVideoAfterUnlock] = useState<VideoMediaItem | null>(null);
+  const [membershipRequestSent, setMembershipRequestSent] = useState(false);
+  const [verifyingMemberCode, setVerifyingMemberCode] = useState(false);
+  const [submittingMembershipRequest, setSubmittingMembershipRequest] = useState(false);
 
   // Add video form
   const [newTitle, setNewTitle] = useState('');
@@ -151,110 +117,67 @@ export function MediaPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    let savedToken: string | null;
+    try {
+      savedToken = localStorage.getItem('nakuli_yt_member_pass');
+    } catch {
+      setMemberError('Browser storage is unavailable, so membership access cannot be saved.');
+      return;
+    }
+    if (!savedToken) return;
+    api.verifyMediaMemberPass(savedToken)
+      .then(({ valid }) => {
+        if (valid) setHasMemberPass(true);
+        else localStorage.removeItem('nakuli_yt_member_pass');
+      })
+      .catch((error) => setMemberError(error instanceof Error ? error.message : 'Could not verify membership access.'));
+  }, []);
+
   const filteredGallery = gallery.filter((g) => filter === 'All' || g.category === filter);
   const filteredVideos = videos.filter((v) => filter === 'All' || v.category === filter);
 
   const handleVideoClick = (vid: VideoMediaItem) => {
     if (vid.sourceType === 'youtube' && !hasMemberPass) {
-      setPendingVideoAfterUnlock(vid);
       setMemberError('');
+      setMembershipRequestSent(false);
       setShowMembershipModal(true);
       return;
     }
     setActiveVideo(vid);
   };
 
-  const handleBuyMembership = async (e: FormEvent) => {
+  const handleSubmitMembershipRequest = async (e: FormEvent) => {
     e.preventDefault();
     setMemberError('');
-    setPurchasingMembership(true);
-
+    setSubmittingMembershipRequest(true);
     try {
-      const orderRes = await fetch('/api/membership/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: memberEmail.trim(),
-          phone: memberPhone.trim(),
-        }),
+      await api.requestMediaMembership({
+        email: memberEmail.trim(),
+        paymentReference: paymentReference.trim(),
       });
-      const orderData = await orderRes.json();
-      if (!orderRes.ok) {
-        throw new Error(orderData.error || 'Could not initiate ₹20 membership order.');
-      }
-
-      const scriptOk = await loadRazorpayCheckoutScript();
-      if (!scriptOk || !window.Razorpay) {
-        throw new Error('Could not load Razorpay checkout.');
-      }
-
-      const rzp = new window.Razorpay({
-        key: orderData.razorpayKeyId,
-        amount: MEMBERSHIP_PRICE_INR * 100,
-        currency: 'INR',
-        name: 'Nagaika, Nakuli, Nakshatra Numerology',
-        description: `YouTube Member Pass (₹${MEMBERSHIP_PRICE_INR})`,
-        order_id: orderData.orderId,
-        prefill: {
-          email: memberEmail.trim(),
-          contact: memberPhone.trim(),
-        },
-        theme: {
-          color: '#C59B27',
-        },
-        handler: async (response: {
-          razorpay_order_id?: string;
-          razorpay_payment_id?: string;
-          razorpay_signature?: string;
-        }) => {
-          try {
-            const verifyRes = await fetch('/api/membership/verify', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                orderId: response.razorpay_order_id || orderData.orderId,
-                paymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature,
-                email: memberEmail.trim(),
-              }),
-            });
-            const verifyData = await verifyRes.json();
-            if (!verifyRes.ok || !verifyData.verified) {
-              throw new Error(verifyData.error || 'Membership payment verification failed.');
-            }
-
-            try {
-              localStorage.setItem(
-                'nakuli_yt_member_pass',
-                verifyData.memberPassToken || verifyData.paymentId
-              );
-            } catch {
-              // Ignore storage errors
-            }
-
-            setHasMemberPass(true);
-            setShowMembershipModal(false);
-            if (pendingVideoAfterUnlock) {
-              setActiveVideo(pendingVideoAfterUnlock);
-              setPendingVideoAfterUnlock(null);
-            }
-          } catch (err) {
-            setMemberError(err instanceof Error ? err.message : 'Verification failed.');
-          } finally {
-            setPurchasingMembership(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setPurchasingMembership(false);
-          },
-        },
-      });
-
-      rzp.open();
+      setMembershipRequestSent(true);
     } catch (err) {
-      setMemberError(err instanceof Error ? err.message : 'Unable to start ₹20 membership.');
-      setPurchasingMembership(false);
+      setMemberError(err instanceof Error ? err.message : 'Could not submit membership payment for review.');
+    } finally {
+      setSubmittingMembershipRequest(false);
+    }
+  };
+
+  const handleVerifyMemberCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setMemberError('');
+    setVerifyingMemberCode(true);
+    try {
+      const result = await api.verifyMediaMemberPass(memberAccessCode.trim());
+      if (!result.valid) throw new Error('That membership access code is invalid or not yet approved.');
+      localStorage.setItem('nakuli_yt_member_pass', memberAccessCode.trim());
+      setHasMemberPass(true);
+      setShowMembershipModal(false);
+    } catch (err) {
+      setMemberError(err instanceof Error ? err.message : 'Could not verify the membership access code.');
+    } finally {
+      setVerifyingMemberCode(false);
     }
   };
 
@@ -304,14 +227,13 @@ export function MediaPage() {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
-            Media &amp; Interactive Showcase
+            {t('Videos & Gallery')}
           </span>
           <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-            Video Streaming &amp; Visual Gallery
+            {t('Numerology Videos and Images')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            YouTube videos require a <strong>₹{MEMBERSHIP_PRICE_INR} Membership</strong>. Unlock once
-            to watch all YouTube sessions.
+            {t('YouTube videos require a')} <strong>₹{MEMBERSHIP_PRICE_INR} {t('Membership')}</strong>. Scan the UPI QR and request manual activation after payment.
           </p>
         </div>
 
@@ -509,7 +431,7 @@ export function MediaPage() {
         </div>
       </section>
 
-      {/* ₹20 Membership Unlock Modal */}
+      {/* Manual YouTube membership payment */}
       {showMembershipModal && (
         <div
           role="dialog"
@@ -534,14 +456,14 @@ export function MediaPage() {
             </div>
 
             <p className="mt-3 text-xs leading-relaxed text-slate-600">
-              Pay <strong>₹{MEMBERSHIP_PRICE_INR}</strong> via Razorpay to unlock full YouTube video
-              access on this site.
+              Scan the UPI QR and pay <strong>₹{MEMBERSHIP_PRICE_INR}</strong>. Membership is not activated automatically; Admin will verify the payment and email you an access code.
             </p>
 
-            <form onSubmit={handleBuyMembership} className="mt-4 space-y-3 text-xs">
+            {!membershipRequestSent && <form onSubmit={handleSubmitMembershipRequest} className="mt-4 space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700">Email (Optional)</label>
+                <label className="block font-semibold text-slate-700">Email</label>
                 <input
+                  required
                   type="email"
                   value={memberEmail}
                   onChange={(e) => setMemberEmail(e.target.value)}
@@ -550,13 +472,17 @@ export function MediaPage() {
                 />
               </div>
 
+              <PaymentQr amountInr={MEMBERSHIP_PRICE_INR} reference={memberEmail ? `YOUTUBE-${memberEmail}` : undefined} />
+
               <div>
-                <label className="block font-semibold text-slate-700">Phone (Optional)</label>
+                <label className="block font-semibold text-slate-700">UPI transaction reference</label>
                 <input
-                  type="tel"
-                  value={memberPhone}
-                  onChange={(e) => setMemberPhone(e.target.value)}
-                  placeholder="+91 98456 10894"
+                  required
+                  minLength={4}
+                  maxLength={120}
+                  value={paymentReference}
+                  onChange={(e) => setPaymentReference(e.target.value)}
+                  placeholder="Enter the UPI transaction reference"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
                 />
               </div>
@@ -569,14 +495,32 @@ export function MediaPage() {
 
               <button
                 type="submit"
-                disabled={purchasingMembership}
+                disabled={submittingMembershipRequest}
                 className="w-full rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] py-3 text-xs font-extrabold uppercase tracking-wider text-slate-950 hover:brightness-110 disabled:opacity-60"
               >
-                {purchasingMembership
-                  ? 'Opening Razorpay...'
-                  : `Pay ₹${MEMBERSHIP_PRICE_INR} & Unlock YouTube`}
+                {submittingMembershipRequest ? 'Submitting…' : 'Submit payment for review'}
               </button>
+            </form>}
+            {membershipRequestSent && (
+              <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                Your payment reference was sent for Admin review. YouTube access remains locked until payment is confirmed; an access code will be emailed to you.
+              </p>
+            )}
+            <form onSubmit={handleVerifyMemberCode} className="mt-4 space-y-2 border-t border-slate-200 pt-4 text-xs">
+              <label className="block font-semibold text-slate-700">Already received an access code?</label>
+              <div className="flex gap-2">
+                <input
+                  value={memberAccessCode}
+                  onChange={(e) => setMemberAccessCode(e.target.value)}
+                  placeholder="Paste access code"
+                  className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2"
+                />
+                <button type="submit" disabled={verifyingMemberCode || !memberAccessCode.trim()} className="rounded-xl bg-[#0F172A] px-3 py-2 font-bold text-white disabled:opacity-50">
+                  {verifyingMemberCode ? 'Checking…' : 'Unlock'}
+                </button>
+              </div>
             </form>
+            {memberError && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{memberError}</p>}
           </div>
         </div>
       )}

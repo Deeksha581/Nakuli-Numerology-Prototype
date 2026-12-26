@@ -25,8 +25,9 @@ import {
   Video,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { GalleryMediaItem } from '../types';
+import type { GalleryMediaItem, SlotItem } from '../types';
 import { tracks, type LessonModule } from './StudentDashboardPage';
+import { MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE } from '../../shared/pricing.js';
 
 function renderCell(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -73,6 +74,9 @@ export function AdminPage() {
   const [contentSearch, setContentSearch] = useState('');
   const [contentSaving, setContentSaving] = useState(false);
   const [announcements, setAnnouncements] = useState<Awaited<ReturnType<typeof api.getAdminAnnouncements>>['announcements']>([]);
+  const [numerologists, setNumerologists] = useState<Awaited<ReturnType<typeof api.getAdminNumerologists>>['numerologists']>([]);
+  const [numerologistForm, setNumerologistForm] = useState({ name: '', title: '', bio: '', photoUrl: '', email: '', phone: '', specialties: '', displayOrder: 0 });
+  const [numerologistSaving, setNumerologistSaving] = useState(false);
   const [announcementTitle, setAnnouncementTitle] = useState('');
   const [announcementBody, setAnnouncementBody] = useState('');
   const [announcementSaving, setAnnouncementSaving] = useState(false);
@@ -84,6 +88,11 @@ export function AdminPage() {
   const [userSearch, setUserSearch] = useState('');
   const [leadFilter, setLeadFilter] = useState<'ALL' | 'NEW' | 'CONTACTED' | 'RESOLVED'>('ALL');
   const [leadSearch, setLeadSearch] = useState('');
+  const [adminBookingSlots, setAdminBookingSlots] = useState<SlotItem[]>([]);
+  const [bookingSlotSelections, setBookingSlotSelections] = useState<Record<number, string>>({});
+  const [bookingActionId, setBookingActionId] = useState<number | null>(null);
+  const [coursePaymentRequestId, setCoursePaymentRequestId] = useState<number | null>(null);
+  const [mediaMembershipRequestId, setMediaMembershipRequestId] = useState<number | null>(null);
 
   // Gallery management state
   const [gallery, setGallery] = useState<GalleryMediaItem[]>([]);
@@ -109,18 +118,15 @@ export function AdminPage() {
 
   // Settings form state
   const [adminEmail, setAdminEmail] = useState('');
-  const [adminPhone, setAdminPhone] = useState('');
   const [smtpHost, setSmtpHost] = useState('smtp.gmail.com');
   const [smtpPort, setSmtpPort] = useState('587');
   const [smtpUser, setSmtpUser] = useState('');
   const [smtpPass, setSmtpPass] = useState('');
   const [smtpFrom, setSmtpFrom] = useState('');
-  const [twilioSid, setTwilioSid] = useState('');
-  const [twilioToken, setTwilioToken] = useState('');
-  const [twilioPhone, setTwilioPhone] = useState('');
-  const [razorpayKeyId, setRazorpayKeyId] = useState('');
-  const [razorpaySecret, setRazorpaySecret] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [compatibilityOfferExpiryDate, setCompatibilityOfferExpiryDate] = useState(
+    MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE
+  );
 
   // Test email state
   const [testEmailTo, setTestEmailTo] = useState('');
@@ -158,11 +164,13 @@ export function AdminPage() {
       setData(res);
       setUnlocked(true);
 
-      const [studentResult, contentResult, announcementResult, certificateResult] = await Promise.all([
+      const [studentResult, contentResult, announcementResult, certificateResult, numerologistResult, slotsResult] = await Promise.all([
         api.getAdminStudents(keyToUse),
         api.getAdminStudentContent(keyToUse),
         api.getAdminAnnouncements(keyToUse),
         api.getAdminCertificates(keyToUse),
+        api.getAdminNumerologists(keyToUse),
+        api.getSlots(),
         loadGallery(keyToUse),
         loadAdminZoomSessions(keyToUse),
       ]);
@@ -170,21 +178,21 @@ export function AdminPage() {
       setCourseContentOverrides(Object.fromEntries(contentResult.overrides.map((item) => [`${item.courseName}:${item.moduleKey}`, item.content])));
       setAnnouncements(announcementResult.announcements || []);
       setCertificateRequests(certificateResult.requests || []);
+      setNumerologists(numerologistResult.numerologists || []);
+      setAdminBookingSlots(slotsResult.slots || []);
 
       if (res.settings) {
         setAdminEmail(res.settings.ADMIN_ALERT_EMAIL || '');
-        setAdminPhone(res.settings.ADMIN_ALERT_PHONE || '');
         setSmtpHost(res.settings.SMTP_HOST || 'smtp.gmail.com');
         setSmtpPort(res.settings.SMTP_PORT || '587');
         setSmtpUser(res.settings.SMTP_USER || '');
         setSmtpPass(res.settings.SMTP_PASS || '');
         setSmtpFrom(res.settings.SMTP_FROM || '');
-        setTwilioSid(res.settings.TWILIO_ACCOUNT_SID || '');
-        setTwilioToken(res.settings.TWILIO_AUTH_TOKEN || '');
-        setTwilioPhone(res.settings.TWILIO_PHONE_NUMBER || '');
-        setRazorpayKeyId(res.settings.RAZORPAY_KEY_ID || 'rzp_test_NagaikaDemo');
-        setRazorpaySecret(res.settings.RAZORPAY_KEY_SECRET || '');
         setWhatsappNumber(res.settings.WHATSAPP_NUMBER || '919845610894');
+        setCompatibilityOfferExpiryDate(
+          res.settings.MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE ||
+          MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to authenticate.');
@@ -196,6 +204,102 @@ export function AdminPage() {
   const handleStatusChange = async (id: number, status: string) => {
     await api.updateEnquiryStatus(adminKey, id, status);
     await loadDashboard(adminKey);
+  };
+
+  const handleAdminBookingAction = async (
+    id: number,
+    payload: { action: 'cancel' | 'mark_paid' } | { action: 'reschedule'; slotDate: string; slotTime: string },
+  ) => {
+    setBookingActionId(id);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const result = await api.updateAdminBooking(adminKey, id, payload);
+      setBookingSlotSelections((current) => {
+        const updated = { ...current };
+        delete updated[id];
+        return updated;
+      });
+      const delivered = result.notifications?.some((notification) => notification.sent) ?? false;
+      const actionMessage = payload.action === 'cancel'
+        ? 'Appointment cancelled.'
+        : payload.action === 'mark_paid'
+          ? 'Payment confirmed and appointment confirmed.'
+          : 'Appointment rescheduled.';
+      setSuccessMsg(
+        `${actionMessage} ${
+          delivered
+            ? 'At least one customer notification was delivered.'
+            : 'Customer email notification was not delivered; check email settings and the notification log.'
+        }`,
+      );
+      await loadDashboard(adminKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update this appointment.');
+    } finally {
+      setBookingActionId(null);
+    }
+  };
+
+  const handleCoursePaymentReview = async (id: number, status: 'APPROVED' | 'REJECTED') => {
+    setCoursePaymentRequestId(id);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await api.reviewAdminCoursePaymentRequest(adminKey, id, status);
+      setSuccessMsg(status === 'APPROVED' ? 'Payment confirmed and course access granted.' : 'Course payment request declined.');
+      await loadDashboard(adminKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review this course payment request.');
+    } finally {
+      setCoursePaymentRequestId(null);
+    }
+  };
+
+  const handleMediaMembershipReview = async (id: number, status: 'APPROVED' | 'REJECTED') => {
+    setMediaMembershipRequestId(id);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const result = await api.reviewAdminMediaMembershipRequest(adminKey, id, status);
+      setSuccessMsg(status === 'APPROVED'
+        ? result.accessCode
+          ? `Payment approved, but delivery email failed. Share this access code with the member: ${result.accessCode}`
+          : `Payment approved. Access code email ${result.emailDelivered ? 'delivered' : 'not confirmed'}.`
+        : 'Membership payment request declined.');
+      await loadDashboard(adminKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review this membership payment.');
+    } finally {
+      setMediaMembershipRequestId(null);
+    }
+  };
+
+  const handleCreateNumerologist = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setNumerologistSaving(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await api.createAdminNumerologist(adminKey, numerologistForm);
+      setNumerologistForm({ name: '', title: '', bio: '', photoUrl: '', email: '', phone: '', specialties: '', displayOrder: 0 });
+      setNumerologists((await api.getAdminNumerologists(adminKey)).numerologists);
+      setSuccessMsg('Numerologist profile added.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add numerologist profile.');
+    } finally {
+      setNumerologistSaving(false);
+    }
+  };
+
+  const handleNumerologistActiveChange = async (id: number, active: boolean) => {
+    setError('');
+    try {
+      await api.setAdminNumerologistActive(adminKey, id, active);
+      setNumerologists((current) => current.map((profile) => profile.id === id ? { ...profile, active: active ? 1 : 0 } : profile));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update numerologist profile.');
+    }
   };
 
   const handleCreateZoomSession = async (event: FormEvent<HTMLFormElement>) => {
@@ -269,20 +373,15 @@ export function AdminPage() {
     try {
       await api.saveAdminSettings(adminKey, {
         ADMIN_ALERT_EMAIL: adminEmail,
-        ADMIN_ALERT_PHONE: adminPhone,
         SMTP_HOST: smtpHost,
         SMTP_PORT: smtpPort,
         SMTP_USER: smtpUser,
         SMTP_PASS: smtpPass,
         SMTP_FROM: smtpFrom,
-        TWILIO_ACCOUNT_SID: twilioSid,
-        TWILIO_AUTH_TOKEN: twilioToken,
-        TWILIO_PHONE_NUMBER: twilioPhone,
-        RAZORPAY_KEY_ID: razorpayKeyId,
-        RAZORPAY_KEY_SECRET: razorpaySecret,
         WHATSAPP_NUMBER: whatsappNumber,
+        MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE: compatibilityOfferExpiryDate,
       });
-      setSuccessMsg('Gateway credentials updated successfully in system database.');
+      setSuccessMsg('Admin settings updated successfully.');
       await loadDashboard(adminKey);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.');
@@ -582,6 +681,49 @@ export function AdminPage() {
                 <p className="mt-1 text-[11px] text-slate-500">Student portal accounts</p>
               </div>
             </div>
+
+            <section className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]"><Users className="h-4 w-4" /> Team Management</div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Numerologist profiles</h2>
+                <p className="mt-1 text-xs text-slate-500">Add team members for the public numerologist directory. Deactivate profiles when they are no longer available.</p>
+              </div>
+              <form onSubmit={handleCreateNumerologist} className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <label className="text-xs font-semibold text-slate-700">Full name
+                  <input required minLength={2} maxLength={120} value={numerologistForm.name} onChange={(event) => setNumerologistForm({ ...numerologistForm, name: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">Title / role
+                  <input maxLength={120} value={numerologistForm.title} onChange={(event) => setNumerologistForm({ ...numerologistForm, title: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="Numerologist" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">Photo URL
+                  <input maxLength={500} type="url" value={numerologistForm.photoUrl} onChange={(event) => setNumerologistForm({ ...numerologistForm, photoUrl: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="https://…" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">Email
+                  <input maxLength={254} type="email" value={numerologistForm.email} onChange={(event) => setNumerologistForm({ ...numerologistForm, email: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">Phone
+                  <input maxLength={40} value={numerologistForm.phone} onChange={(event) => setNumerologistForm({ ...numerologistForm, phone: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700">Display order
+                  <input min={0} max={9999} type="number" value={numerologistForm.displayOrder} onChange={(event) => setNumerologistForm({ ...numerologistForm, displayOrder: Number(event.target.value) })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2 lg:col-span-3">Specialties
+                  <input maxLength={500} value={numerologistForm.specialties} onChange={(event) => setNumerologistForm({ ...numerologistForm, specialties: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="Name numerology, career guidance…" />
+                </label>
+                <label className="text-xs font-semibold text-slate-700 sm:col-span-2 lg:col-span-3">Short bio
+                  <textarea maxLength={2000} rows={3} value={numerologistForm.bio} onChange={(event) => setNumerologistForm({ ...numerologistForm, bio: event.target.value })} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+                </label>
+                <button type="submit" disabled={numerologistSaving} className="rounded-xl bg-[#C59B27] px-5 py-3 text-sm font-bold text-slate-950 disabled:opacity-60 sm:col-span-2 lg:col-span-3">{numerologistSaving ? 'Saving…' : 'Add numerologist profile'}</button>
+              </form>
+              <div className="mt-5 space-y-3">
+                {numerologists.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No admin-managed profiles yet. The existing profile remains available; add future team members here.</p> : numerologists.map((profile) => (
+                  <article key={profile.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div><h3 className="font-semibold text-slate-950">{profile.name}</h3><p className="mt-1 text-xs text-slate-600">{profile.title || 'Numerologist'}{profile.specialties ? ` · ${profile.specialties}` : ''}</p></div>
+                    <button type="button" onClick={() => void handleNumerologistActiveChange(profile.id, !profile.active)} className={`rounded-lg px-3 py-2 text-xs font-bold ${profile.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>{profile.active ? 'Active · Deactivate' : 'Inactive · Activate'}</button>
+                  </article>
+                ))}
+              </div>
+            </section>
 
             <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
               <div className="border-b border-slate-200 pb-4">
@@ -916,6 +1058,182 @@ export function AdminPage() {
                 </div>
               )}
             </div>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <BookOpen className="h-4 w-4" /> Manual course payments
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Course access requests</h2>
+                <p className="mt-1 text-xs text-slate-500">Verify the QR payment in your UPI account before confirming. Approval grants course access and emails the student.</p>
+              </div>
+              {!data.coursePaymentRequests.length ? (
+                <p className="mt-5 text-sm text-slate-500">No course payment requests yet.</p>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {data.coursePaymentRequests.map((request) => (
+                    <article key={request.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-950">{request.studentName} · {request.courseName}</h3>
+                        <p className="mt-1 text-xs text-slate-600">{request.studentEmail} · ₹{request.amountInr.toLocaleString('en-IN')} · {new Date(request.requestedAt).toLocaleString()}</p>
+                        <p className="mt-1 text-xs text-slate-500">Request #{request.id} · confirm only after payment is received.</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${request.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : request.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{request.status}</span>
+                        {request.status === 'PENDING' && <>
+                          <button type="button" disabled={coursePaymentRequestId !== null} onClick={() => void handleCoursePaymentReview(request.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                            {coursePaymentRequestId === request.id ? 'Saving…' : 'Confirm payment & grant access'}
+                          </button>
+                          <button type="button" disabled={coursePaymentRequestId !== null} onClick={() => void handleCoursePaymentReview(request.id, 'REJECTED')} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Reject</button>
+                        </>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <ShieldCheck className="h-4 w-4" /> YouTube membership payments
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Membership access requests</h2>
+                <p className="mt-1 text-xs text-slate-500">Match each UPI transaction reference in the AUM Capital account before approving. Approval emails an access code.</p>
+              </div>
+              {!data.mediaMembershipRequests.length ? (
+                <p className="mt-5 text-sm text-slate-500">No YouTube membership payment requests yet.</p>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {data.mediaMembershipRequests.map((request) => (
+                    <article key={request.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-950">{request.email}</h3>
+                        <p className="mt-1 text-xs text-slate-600">UPI reference: {request.paymentReference} · ₹20 · {new Date(request.requestedAt).toLocaleString()}</p>
+                        <p className="mt-1 text-xs text-slate-500">Request #{request.id}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${request.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : request.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{request.status}</span>
+                        {request.status === 'PENDING' && <>
+                          <button type="button" disabled={mediaMembershipRequestId !== null} onClick={() => void handleMediaMembershipReview(request.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{mediaMembershipRequestId === request.id ? 'Saving…' : 'Confirm payment'}</button>
+                          <button type="button" disabled={mediaMembershipRequestId !== null} onClick={() => void handleMediaMembershipReview(request.id, 'REJECTED')} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Reject</button>
+                        </>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <CalendarCheck className="h-4 w-4" /> Appointment management
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Consultation bookings</h2>
+                <p className="mt-1 text-xs text-slate-500">Confirm manual QR payments only after verifying receipt. Reschedule confirmed appointments or cancel a booking.</p>
+              </div>
+              {data.bookings.length === 0 ? (
+                <p className="mt-5 text-sm text-slate-500">No consultation bookings yet.</p>
+              ) : (
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-[11px] font-bold uppercase text-slate-500">
+                        <th className="py-3 pr-4">Customer</th>
+                        <th className="py-3 pr-4">Consultation</th>
+                        <th className="py-3 pr-4">Appointment</th>
+                        <th className="py-3 pr-4">Payment / status</th>
+                        <th className="py-3">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {data.bookings.map((booking) => {
+                        const id = Number(booking.id);
+                        const currentKey = `${renderCell(booking.slot_date)}|${renderCell(booking.slot_time)}`;
+                        const selectedKey = bookingSlotSelections[id] || currentKey;
+                        const activeStatus = String(booking.appointment_status || 'PENDING_PAYMENT');
+                        const isBusy = bookingActionId === id;
+                        return (
+                          <tr key={id} className="align-top">
+                            <td className="py-3 pr-4 font-semibold text-slate-900">
+                              {renderCell(booking.full_name)}
+                              <div className="font-normal text-slate-500">{renderCell(booking.email)}</div>
+                              <div className="font-normal text-slate-500">{renderCell(booking.phone)}</div>
+                              <div className="mt-1 text-[10px] text-slate-400">{renderCell(booking.reference_code)}</div>
+                            </td>
+                            <td className="py-3 pr-4 text-slate-700">{renderCell(booking.service_title)}</td>
+                            <td className="min-w-64 py-3 pr-4">
+                              <p className="mb-2 text-slate-700">{renderCell(booking.slot_date)} · {renderCell(booking.slot_time)}</p>
+                              {activeStatus === 'CONFIRMED' && (
+                                <div className="flex gap-2">
+                                  <select
+                                    aria-label={`New appointment time for ${renderCell(booking.full_name)}`}
+                                    value={selectedKey}
+                                    onChange={(event) => setBookingSlotSelections((current) => ({ ...current, [id]: event.target.value }))}
+                                    className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-[11px]"
+                                  >
+                                    <option value={currentKey}>{renderCell(booking.slot_date)} · {renderCell(booking.slot_time)} (current)</option>
+                                    {adminBookingSlots.filter((slot) => slot.available).map((slot) => (
+                                      <option key={slot.id} value={`${slot.date}|${slot.time}`}>{slot.dateLabel} · {slot.time}</option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || selectedKey === currentKey}
+                                    onClick={() => {
+                                      const [newDate, newTime] = selectedKey.split('|');
+                                      void handleAdminBookingAction(id, { action: 'reschedule', slotDate: newDate, slotTime: newTime });
+                                    }}
+                                    className="rounded-lg bg-[#0F172A] px-3 py-1.5 font-bold text-white disabled:opacity-40"
+                                  >
+                                    Reschedule
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <span className="font-semibold text-slate-800">{renderCell(booking.payment_status)}</span>
+                              <div className={`mt-1 font-bold ${activeStatus === 'CANCELLED' ? 'text-rose-600' : activeStatus === 'CONFIRMED' ? 'text-emerald-700' : 'text-amber-700'}`}>{activeStatus.replace('_', ' ')}</div>
+                            </td>
+                            <td className="py-3">
+                              {activeStatus === 'PENDING_PAYMENT' && booking.payment_gateway === 'manual' && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (window.confirm('Confirm that this QR payment has been received? The appointment will be confirmed.')) {
+                                      void handleAdminBookingAction(id, { action: 'mark_paid' });
+                                    }
+                                  }}
+                                  className="mb-2 rounded-lg bg-emerald-700 px-3 py-1.5 font-bold text-white disabled:opacity-50"
+                                >
+                                  {isBusy ? 'Saving…' : 'Confirm payment'}
+                                </button>
+                              )}
+                              {activeStatus !== 'CANCELLED' ? (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    if (window.confirm('Cancel this appointment? Any captured payment must be refunded separately.')) {
+                                      void handleAdminBookingAction(id, { action: 'cancel' });
+                                    }
+                                  }}
+                                  className="rounded-lg border border-rose-200 px-3 py-1.5 font-bold text-rose-700 disabled:opacity-50"
+                                >
+                                  {isBusy ? 'Saving…' : 'Cancel'}
+                                </button>
+                              ) : <span className="text-slate-400">Cancelled</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
 
             {/* KPIs - Row 1: Operations & Alerts */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -1270,7 +1588,7 @@ export function AdminPage() {
               )}
             </div>
 
-            {/* Email, SMS & Payment Gateway Configuration Form */}
+            {/* Email delivery configuration */}
             <div className="rounded-3xl border border-[#C59B27]/40 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div className="flex items-center gap-3">
@@ -1279,10 +1597,10 @@ export function AdminPage() {
                   </div>
                   <div>
                     <h2 className="font-display text-xl font-bold text-slate-950">
-                      Live Gateways Setup (Email, SMS, Razorpay, WhatsApp)
+                      Email alerts
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Configure your real Gmail, Twilio, Razorpay API keys, and WhatsApp number.
+                      Configure the admin inbox and SMTP credentials used for real email alerts.
                     </p>
                   </div>
                 </div>
@@ -1298,39 +1616,26 @@ export function AdminPage() {
               <form onSubmit={handleSaveSettings} className="mt-6 space-y-6">
                 <div>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
-                    1. Admin Notification Recipients
+                    Admin Notification Recipient
                   </h3>
-                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Admin Alert Email
-                      </label>
-                      <input
-                        type="email"
-                        value={adminEmail}
-                        onChange={(e) => setAdminEmail(e.target.value)}
-                        placeholder="your-email@gmail.com"
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Admin Alert Phone
-                      </label>
-                      <input
-                        type="tel"
-                        value={adminPhone}
-                        onChange={(e) => setAdminPhone(e.target.value)}
-                        placeholder="+9198450XXXXX"
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
+                  <div className="mt-3 max-w-xl">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Admin Alert Email
+                    </label>
+                    <input
+                      type="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="your-email@gmail.com"
+                      required
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                    />
                   </div>
                 </div>
 
                 <div className="border-t border-slate-100 pt-5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
-                    2. SMTP Email Gateway (Gmail, Google Workspace, or custom SMTP)
+                    SMTP Email Gateway (Gmail, Google Workspace, or custom SMTP)
                   </h3>
                   <div className="mt-3 grid gap-4 sm:grid-cols-3">
                     <div>
@@ -1365,7 +1670,7 @@ export function AdminPage() {
                         type="text"
                         value={smtpFrom}
                         onChange={(e) => setSmtpFrom(e.target.value)}
-                        placeholder="Nagaika Numerology <no-reply@example.com>"
+                        placeholder="Nakshatra Numerology <no-reply@example.com>"
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
                       />
                     </div>
@@ -1390,70 +1695,18 @@ export function AdminPage() {
                         onChange={(e) => setSmtpPass(e.target.value)}
                         className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
                       />
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        For Gmail, use an App Password with 2-Step Verification enabled, not your regular account password. Send a test email after saving.
+                      </p>
                     </div>
                   </div>
                 </div>
 
                 <div className="border-t border-slate-100 pt-5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
-                    3. Twilio SMS, Razorpay &amp; WhatsApp
+                    Contact channels
                   </h3>
                   <div className="mt-3 grid gap-4 sm:grid-cols-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Twilio Account SID
-                      </label>
-                      <input
-                        type="text"
-                        value={twilioSid}
-                        onChange={(e) => setTwilioSid(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Twilio Auth Token
-                      </label>
-                      <input
-                        type="password"
-                        value={twilioToken}
-                        onChange={(e) => setTwilioToken(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Twilio Phone Number
-                      </label>
-                      <input
-                        type="text"
-                        value={twilioPhone}
-                        onChange={(e) => setTwilioPhone(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Razorpay Key ID
-                      </label>
-                      <input
-                        type="text"
-                        value={razorpayKeyId}
-                        onChange={(e) => setRazorpayKeyId(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Razorpay Key Secret
-                      </label>
-                      <input
-                        type="password"
-                        value={razorpaySecret}
-                        onChange={(e) => setRazorpaySecret(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
-                      />
-                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">
                         WhatsApp Number
@@ -1468,12 +1721,33 @@ export function AdminPage() {
                   </div>
                 </div>
 
+                <div className="border-t border-slate-100 pt-5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                    Compatibility Offer
+                  </h3>
+                  <div className="mt-3 max-w-sm">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      50% offer expiry date
+                    </label>
+                    <input
+                      type="date"
+                      value={compatibilityOfferExpiryDate}
+                      onChange={(e) => setCompatibilityOfferExpiryDate(e.target.value)}
+                      required
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Requests are accepted through this date in India Standard Time.
+                    </p>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
                   <button
                     type="submit"
                     className="rounded-xl bg-[#0F172A] px-6 py-3 text-xs font-bold text-[#E6C76B] hover:bg-slate-800"
                   >
-                    Save Gateway Settings
+                    Save Email Settings
                   </button>
 
                   <div className="flex flex-wrap items-center gap-2">

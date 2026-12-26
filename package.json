@@ -1,18 +1,19 @@
 {
-  "name": "Nagaika-nakuli-numerology",
+  "name": "Garuda-nakuli-numerology",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Nagaika, Nakuli, Nakshatra Numerology - Full-Stack Numerology & Consultancy Platform (numerologybangalore.in)",
+  "description": "Garuda Nakuli & Nakshatra Numerology - Full-Stack Numerology & Consultancy Platform (nakshatranumerology.in)",
   "scripts": {
-    "dev": "concurrently -k -n API,WEB -c cyan,gold \"node --watch server/index.js\" \"vite\"",
+    "dev": "concurrently -k -n API,WEB -c cyan,gold \"node --use-system-ca --watch server/index.js\" \"vite\"",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "start": "node server/index.js",
+    "start": "node --use-system-ca server/index.js",
     "test": "node --test tests/*.test.js",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@prisri/jyotish": "1.1.15",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.1.0",

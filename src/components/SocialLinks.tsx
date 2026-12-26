@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   ExternalLink,
-  Facebook,
   Instagram,
   Linkedin,
   MessageCircle,
@@ -13,43 +12,27 @@ import {
 export const OFFICIAL_SOCIAL_CHANNELS = [
   {
     name: 'LinkedIn',
-    href: 'https://www.linkedin.com/company/Nagaika-nakuli-numerology/',
+    href: 'https://www.linkedin.com/company/garuda-nakuli-nakshatra-numerology/home/?viewAsMember=true',
     subtitle: 'Corporate consultancy, leadership DOB harmony & whitepapers',
-    handle: 'Nagaika, Nakuli, Nakshatra Numerology Bengaluru',
+    handle: 'Garuda Nakuli & Nakshatra Numerology Bengaluru',
     Icon: Linkedin,
     stats: 'Official profile',
   },
   {
     name: 'YouTube',
-    href: 'https://www.youtube.com/@NagaikaNakuliNumerology',
+    href: 'https://www.youtube.com/@NakshatraNumerology',
     subtitle: 'Recorded case studies, Life Path 1-9 series & webinars',
-    handle: '@NagaikaNakuliNumerology',
+    handle: '@NakshatraNumerology',
     Icon: Youtube,
     stats: 'Official channel',
   },
   {
     name: 'Instagram',
-    href: 'https://www.instagram.com/Nagaika_nakuli_numerology/',
+    href: 'https://www.instagram.com/garudanakuli.numerology/',
     subtitle: 'Daily numerology tips, Mulank insights & live stories',
-    handle: '@Nagaika_nakuli_numerology',
+    handle: '@garudanakuli.numerology',
     Icon: Instagram,
     stats: 'Official profile',
-  },
-  {
-    name: 'Facebook',
-    href: 'https://www.facebook.com/NagaikaNakuliNumerology',
-    subtitle: 'Community updates, events & numerology discussions',
-    handle: 'Nagaika Nakuli Numerology',
-    Icon: Facebook,
-    stats: 'Official page',
-  },
-  {
-    name: 'Telegram Group',
-    href: 'https://t.me/NagaikaNakuliNumerologyGroup',
-    subtitle: 'Daily number alerts, study notes & member announcements',
-    handle: '@NagaikaNakuliNumerologyGroup',
-    Icon: Send,
-    stats: 'Official group',
   },
 ] as const;
 
@@ -176,11 +159,11 @@ export function WhatsAppDeskWidget() {
   const [customMsg, setCustomMsg] = useState('');
 
   const buildWhatsAppUrl = () => {
-    const text = `Hello Nagaika, Nakuli, Nakshatra Numerology Bengaluru!%0AMy name: ${encodeURIComponent(
+    const text = `Hello Garuda Nakuli & Nakshatra Numerology Bengaluru!%0AMy name: ${encodeURIComponent(
       clientName || 'Visitor'
     )}%0ATopic: ${encodeURIComponent(selectedTopic)}%0AQuestion: ${encodeURIComponent(
       customMsg || 'I would like to inquire about consultation availability and date alignment.'
-    )}%0AWebsite: numerologybangalore.in`;
+    )}%0AWebsite: nakshatranumerology.in`;
     return `https://wa.me/919845610894?text=${text}`;
   };
 
@@ -204,7 +187,7 @@ export function WhatsAppDeskWidget() {
                 <MessageCircle className="h-5 w-5 fill-current" />
               </div>
               <div>
-                <div className="text-xs font-bold leading-none">Nagaika WhatsApp Desk</div>
+                <div className="text-xs font-bold leading-none">Garuda WhatsApp Desk</div>
                 <div className="mt-1 text-[10px] text-emerald-100">+91 98456 10894 • Online</div>
               </div>
             </div>

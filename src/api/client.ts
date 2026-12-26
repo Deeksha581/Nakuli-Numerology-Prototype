@@ -2,7 +2,6 @@ import type {
   GalleryMediaItem,
   LifePathItem,
   NumerologyResult,
-  PaymentReceipt,
   ServiceItem,
   SlotItem,
   VideoMediaItem,
@@ -29,6 +28,30 @@ export interface ZoomSessionItem {
   meeting_url?: string;
   booked_count?: number;
   attendees?: Array<Record<string, unknown>>;
+}
+
+export interface KundaliBirthInput {
+  date: string;
+  time: string;
+  utcOffset: string;
+}
+
+export interface KundaliMatchResult {
+  system: string;
+  ayanamsa: string;
+  score: number;
+  maxScore: 36;
+  groomMoon: { rashi: string; nakshatra: string };
+  brideMoon: { rashi: string; nakshatra: string };
+  kootas: Array<{
+    name: string;
+    score: number;
+    maxScore: number;
+    groom?: string;
+    bride?: string;
+    details: string;
+    area: string;
+  }>;
 }
 
 const API_BASE = '';
@@ -86,6 +109,15 @@ export const api = {
 
   getServices: () => request<{ services: ServiceItem[] }>('/api/services'),
 
+  calculateKundaliMatch: (payload: {
+    groom: KundaliBirthInput;
+    bride: KundaliBirthInput;
+  }) =>
+    request<KundaliMatchResult>('/api/kundali/match', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getLifePaths: () => request<{ lifePaths: LifePathItem[] }>('/api/life-paths'),
 
   getSlots: () => request<{ slots: SlotItem[] }>('/api/slots'),
@@ -131,6 +163,65 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  getNumerologists: () =>
+    request<{ numerologists: Array<{ id: number; name: string; title: string; bio: string; photoUrl: string; specialties: string; displayOrder: number }> }>('/api/numerologists'),
+
+  getAdminNumerologists: (adminKey: string) =>
+    request<{ numerologists: Array<{ id: number; name: string; title: string; bio: string; photoUrl: string; email: string; phone: string; specialties: string; active: number; displayOrder: number }> }>('/api/admin/numerologists', {
+      headers: { 'x-admin-key': adminKey },
+    }),
+
+  createAdminNumerologist: (adminKey: string, profile: {
+    name: string;
+    title: string;
+    bio: string;
+    photoUrl: string;
+    email: string;
+    phone: string;
+    specialties: string;
+    displayOrder: number;
+  }) =>
+    request<{ id: number; created: boolean }>('/api/admin/numerologists', {
+      method: 'POST',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify(profile),
+    }),
+
+  setAdminNumerologistActive: (adminKey: string, id: number, active: boolean) =>
+    request<{ updated: boolean; active: boolean }>(`/api/admin/numerologists/${id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ active }),
+    }),
+
+  purchaseStudentCourseWithWallet: (token: string, course: string) =>
+    request<{ course: string; balancePaise: number }>('/api/students/course-wallet-purchase', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ course }),
+    }),
+
+  getStudentCoursePaymentRequests: (token: string) =>
+    request<{
+      requests: Array<{
+        id: number;
+        courseName: string;
+        amountInr: number;
+        status: string;
+        requestedAt: string;
+        adminNote: string | null;
+      }>;
+    }>('/api/students/course-payment-requests', {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
+  createStudentCoursePaymentRequest: (token: string, course: string) =>
+    request<{ id: number; status: string; alreadyRequested: boolean }>('/api/students/course-payment-requests', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ course }),
+    }),
+
   getReviews: () => request<{ reviews: ReviewItem[] }>('/api/reviews'),
 
   submitReview: (payload: {
@@ -148,6 +239,18 @@ export const api = {
   getMedia: () =>
     request<{ videos: VideoMediaItem[]; gallery: GalleryMediaItem[] }>('/api/media'),
 
+  requestMediaMembership: (payload: { email: string; paymentReference: string }) =>
+    request<{ id: number; status: string }>('/api/media/membership-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  verifyMediaMemberPass: (token: string) =>
+    request<{ valid: boolean }>('/api/media/member-pass/verify', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+
   calculateNumerology: (payload: {
     fullName: string;
     dob: string;
@@ -156,24 +259,6 @@ export const api = {
     request<{ result: NumerologyResult }>('/api/numerology/calculate', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-
-  sendOtp: (phone: string) =>
-    request<{
-      message: string;
-      phone: string;
-      expiresInSeconds: number;
-      deliveryMode: string;
-      demoOtp: string;
-    }>('/api/otp/send', {
-      method: 'POST',
-      body: JSON.stringify({ phone }),
-    }),
-
-  verifyOtp: (phone: string, code: string) =>
-    request<{ verified: boolean; phone: string }>('/api/otp/verify', {
-      method: 'POST',
-      body: JSON.stringify({ phone, code }),
     }),
 
   submitEnquiry: (payload: {
@@ -185,32 +270,69 @@ export const api = {
     clientType: 'B2C' | 'B2B';
     dob?: string;
     queryMessage: string;
+    compatibilityOfferRequested?: boolean;
   }) =>
     request<{
       enquiry: { id: number; status: string; createdAt: string };
       notifications: {
-        adminEmail: { recipient: string; sent: boolean; mode: string };
-        adminSms: { recipient: string; sent: boolean; mode: string };
-        clientEmail: { recipient: string | null; sent: boolean; mode: string };
-        clientSms: { recipient: string | null; sent: boolean; mode: string };
+        adminEmail: { recipient: string; sent: boolean; mode: string; error?: string };
+        clientEmail: { recipient: string | null; sent: boolean; mode: string; error?: string };
       };
     }>('/api/enquiries', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
-  createPaymentOrder: (payload: {
+  getCompatibilityOfferInfo: () =>
+    request<{ expiresOn: string; active: boolean }>('/api/public/compatibility-offer'),
+
+  createManualBooking: (payload: {
     fullName: string;
     email: string;
     phone: string;
     dob?: string;
     serviceId: string;
+    packageId?: string;
     clientType: 'B2C' | 'B2B';
     slotDate: string;
     slotTime: string;
-    gateway: 'razorpay' | 'cashfree' | 'paypal' | 'hardship_waiver';
     notes?: string;
   }) =>
+    request<{
+      booking: {
+        id: number;
+        referenceCode: string;
+        serviceTitle: string;
+        slotDate: string;
+        slotTime: string;
+        amount: number;
+        currency: string;
+        gateway: string;
+        orderId?: string;
+        paymentStatus: string;
+      };
+      notifications?: {
+        adminEmail: { recipient: string; sent: boolean; mode: string; error?: string };
+        clientEmail: { recipient: string | null; sent: boolean; mode: string; error?: string };
+      };
+    }>('/api/bookings/manual', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createCustomerWalletBooking: (
+    token: string,
+    payload: {
+      dob?: string;
+      serviceId: string;
+      packageId?: string;
+      clientType: 'B2C' | 'B2B';
+      slotDate: string;
+      slotTime: string;
+      notes?: string;
+      requestId: string;
+    }
+  ) =>
     request<{
       booking: {
         id: number;
@@ -225,34 +347,13 @@ export const api = {
         paymentStatus: string;
       };
       notifications?: {
-        adminEmail: { recipient: string; sent: boolean; mode: string };
-        adminSms: { recipient: string; sent: boolean; mode: string };
-        clientEmail: { recipient: string | null; sent: boolean; mode: string };
-        clientSms: { recipient: string | null; sent: boolean; mode: string };
+        clientEmail?: { sent?: boolean; mode?: string };
       };
-    }>('/api/payments/create-order', {
+      balancePaise: number;
+    }>('/api/customers/wallet/book', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
-    }),
-
-  verifyPayment: (
-    orderId: string,
-    paymentId: string,
-    signature: string,
-    simulatedMethod?: string
-  ) =>
-    request<{
-      verified: boolean;
-      receipt: PaymentReceipt;
-      notifications: {
-        adminEmail: { recipient: string; sent: boolean; mode: string };
-        adminSms: { recipient: string; sent: boolean; mode: string };
-        clientEmail: { recipient: string | null; sent: boolean; mode: string };
-        clientSms: { recipient: string | null; sent: boolean; mode: string };
-      };
-    }>('/api/payments/verify', {
-      method: 'POST',
-      body: JSON.stringify({ orderId, paymentId, signature, simulatedMethod }),
     }),
 
   logChatSession: (payload: {
@@ -290,12 +391,67 @@ export const api = {
       };
       enquiries: Array<Record<string, unknown>>;
       bookings: Array<Record<string, unknown>>;
+      coursePaymentRequests: Array<{
+        id: number;
+        studentId: number;
+        courseName: string;
+        amountInr: number;
+        status: string;
+        adminNote: string | null;
+        requestedAt: string;
+        studentName: string;
+        studentEmail: string;
+      }>;
+      mediaMembershipRequests: Array<{
+        id: number;
+        email: string;
+        paymentReference: string;
+        status: string;
+        requestedAt: string;
+      }>;
       notifications: Array<Record<string, unknown>>;
       chatSessions: Array<Record<string, unknown>>;
       reports: Array<Record<string, unknown>>;
       settings: Record<string, string>;
     }>('/api/admin/dashboard', {
       headers: { 'x-admin-key': adminKey },
+    }),
+
+  updateAdminBooking: (
+    adminKey: string,
+    id: number,
+    payload:
+      | { action: 'cancel' }
+      | { action: 'mark_paid' }
+      | { action: 'reschedule'; slotDate: string; slotTime: string }
+  ) =>
+    request<{
+      updated: boolean;
+      booking: Record<string, unknown>;
+      notifications?: Array<{ sent: boolean; mode: string; error?: string }>;
+    }>(`/api/admin/bookings/${id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify(payload),
+    }),
+
+    reviewAdminCoursePaymentRequest: (
+      adminKey: string,
+      id: number,
+      status: 'APPROVED' | 'REJECTED',
+      adminNote = '',
+    ) =>
+      request<{ updated: boolean; status: string }>(`/api/admin/course-payment-requests/${id}`, {
+        method: 'PATCH',
+        headers: { 'x-admin-key': adminKey },
+        body: JSON.stringify({ status, adminNote }),
+      }),
+
+  reviewAdminMediaMembershipRequest: (adminKey: string, id: number, status: 'APPROVED' | 'REJECTED') =>
+    request<{ updated: boolean; status: string; emailDelivered?: boolean; accessCode?: string }>(`/api/admin/media-membership-requests/${id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ status }),
     }),
 
   getAdminStudents: (adminKey: string) =>

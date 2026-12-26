@@ -11,21 +11,26 @@ test('reduceToSingleDigit reduces numbers correctly', () => {
   assert.equal(reduceToSingleDigit(11, false), 2);
 });
 
-test('calculateDateNumbers computes Mulank and Bhagyank / LifePath correctly', () => {
+test('calculateDateNumbers preserves the Life Path master number and returns Mulank separately', () => {
   // DOB: 1995-08-15 -> Day 15 -> Mulank 6
-  // Digits: 1+9+9+5+0+8+1+5 = 38 -> 3+8 = 11 -> 2
+  // Digits: 1+9+9+5+0+8+1+5 = 38 -> 3+8 = 11
   const res = calculateDateNumbers('1995-08-15');
   assert.equal(res.mulank, 6);
-  assert.equal(res.lifePath, 2);
+  assert.equal(res.birthdayNumber, 15);
+  assert.equal(res.lifePath, 11);
+  assert.equal(res.bhagyank, 11);
   assert.equal(res.masterNumber, 11);
+  assert.equal(res.attitudeNumber, 5);
 });
 
 test('calculateNameNumbers computes Pythagorean and Chaldean values', () => {
   const res = calculateNameNumbers('ROHAN');
-  assert.ok(res.pythagoreanTotal > 0);
-  assert.ok(res.expressionNumber >= 1 && res.expressionNumber <= 9);
-  assert.ok(res.chaldeanTotal > 0);
-  assert.ok(res.chaldeanRoot >= 1 && res.chaldeanRoot <= 9);
+  assert.equal(res.pythagoreanTotal, 29);
+  assert.equal(res.expressionNumber, 11);
+  assert.equal(res.soulUrgeNumber, 7);
+  assert.equal(res.personalityNumber, 22);
+  assert.equal(res.chaldeanTotal, 20);
+  assert.equal(res.chaldeanRoot, 2);
 });
 
 test('analyzeNumerologyProfile integrates full profile and recommendations', () => {

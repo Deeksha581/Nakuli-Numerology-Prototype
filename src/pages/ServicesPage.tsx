@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { Check, Clock, Filter, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import type { ServiceItem } from '../types';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const FILTERS = ['ALL', 'B2C', 'B2B', 'COMPASSION'] as const;
 
 export function ServicesPage() {
+  const { t } = useLanguage();
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('ALL');
   const [loading, setLoading] = useState(true);
@@ -28,14 +30,13 @@ export function ServicesPage() {
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="max-w-2xl">
           <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">
-            12 Core Service Offerings
+            {t('Consultation Options')}
           </span>
           <h1 className="font-display mt-2 text-4xl font-bold text-white sm:text-5xl">
-            Numerology &amp; Consultancy Services
+            {t('Numerology & Consultancy Services')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Specialized B2C personal consultations, B2B corporate &amp; financial/loan timing
-            advisory, and compassion-led support for individuals facing hardship.
+            {t('Review personal, relationship, career, education and business numerology options. Each listing shows its scope, duration and price where available. Fees apply only to the listed consultations or deliverables; the site’s basic calculators and birth-date report remain free.')}
           </p>
         </div>
 
@@ -53,50 +54,49 @@ export function ServicesPage() {
               }`}
             >
               {item === 'ALL'
-                ? 'All Services (12)'
+                ? t('All Services (12)')
                 : item === 'COMPASSION'
-                  ? 'Free / Compassion'
+                  ? t('Free / Compassion')
                   : item}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Financial & Corporate Advisory Highlight */}
+      {/* Business and Corporate Consultation Highlight */}
       <div className="glass-panel mt-8 rounded-3xl border border-[#C59B27]/40 p-6 text-white sm:flex sm:items-center sm:justify-between">
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#E6C76B]">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Financial, Loan &amp; Corporate Planning Alignment</span>
+            <span>{t('Business & Corporate Numerology')}</span>
           </div>
           <p className="mt-1.5 text-sm text-slate-300">
-            Planning a business loan, corporate expansion, or major financial commitment? Book our{' '}
-            <strong className="text-white">Corporate Consultation</strong> or{' '}
-            <strong className="text-white">Important-Date Consultation</strong> for favourable date
-            &amp; profile alignment.
+            {t('Have a business or corporate numerology question? Review the available service listings and contact us to discuss which consultation may be relevant.')}
           </p>
         </div>
         <Link
           to="/enquiry?service=corporate-consultation"
           className="mt-4 inline-block shrink-0 rounded-xl bg-[#C59B27] px-4 py-2.5 text-xs font-bold text-slate-950 sm:ml-6 sm:mt-0 hover:bg-[#E6C76B] transition"
         >
-          Enquire for Financial / B2B
+          {t('Ask About Business Services')}
         </Link>
       </div>
 
       {loading ? (
-        <div className="py-20 text-center text-sm text-slate-400">Loading services...</div>
+        <div className="py-20 text-center text-sm text-slate-400">{t('Loading services...')}</div>
       ) : (
         <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {visible.map((service) => (
-            <div
-              key={service.id}
-              className="glass-panel flex flex-col justify-between rounded-3xl p-6 transition hover:border-[#C59B27] hover:scale-[1.01]"
-            >
+          {visible.map((service) => {
+            const isMarriageService = /marriage|compatibility/i.test(service.title);
+            return (
+              <div
+                key={service.id}
+                className="glass-panel flex flex-col justify-between rounded-3xl p-6 transition hover:border-[#C59B27] hover:scale-[1.01]"
+              >
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-full bg-[#0F172A] border border-[#C59B27]/40 px-3 py-1 text-[11px] font-bold text-[#E6C76B]">
-                    {service.category}
+                    {t(service.category)}
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-slate-400">
                     <Clock className="h-3.5 w-3.5 text-[#C59B27]" />
@@ -105,32 +105,33 @@ export function ServicesPage() {
                 </div>
 
                 <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-[#E6C76B]">
-                  {service.vertical}
+                  {t(service.vertical)}
                 </div>
                 <h2 className="font-display mt-1 text-2xl font-bold text-white">
-  {/marriage|compatibility/i.test(service.title)
-    ? 'Marriage Compatibility & Complete Match Analysis'
-    : service.title}
+  {isMarriageService
+    ? t('Marriage Compatibility & Complete Match Analysis')
+    : t(service.title)}
 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                  {service.description}
+                  {t(service.description)}
                 </p>
 
                 <ul className="mt-4 space-y-2 border-t border-slate-800 pt-4">
                   {service.deliverables.map((d) => (
                     <li key={d} className="flex items-start gap-2 text-xs text-slate-300">
                       <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#E6C76B]" />
-                      <span>{d}</span>
+                      <span>{t(d)}</span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              <div className="mt-6 flex items-center justify-between border-t border-slate-800 pt-4">
-                <div>
+              <div className="mt-6 border-t border-slate-800 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
                   {service.priceInr === 0 ? (
                     <div className="text-sm font-bold text-emerald-400">
-                      No Fee (Subject to Availability)
+                      {t('No Fee (Subject to Availability)')}
                     </div>
                   ) : (
                     <div>
@@ -142,24 +143,36 @@ export function ServicesPage() {
                       </span>
                     </div>
                   )}
+                  </div>
+                  {!isMarriageService && (
+                    <Link
+                      to={`/enquiry?service=${service.id}`}
+                      className="rounded-xl bg-[#C59B27] px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-[#E6C76B]"
+                    >
+                      {t('Select & Book')}
+                    </Link>
+                  )}
                 </div>
-                <Link
-  to={
-    /marriage|compatibility/i.test(service.title)
-      ? '/marriage-compatibility'
-      : `/enquiry?service=${service.id}`
-  }
-  className="rounded-xl bg-[#C59B27] px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-[#E6C76B]"
->
-  {/marriage|compatibility/i.test(service.title)
-    ? 'View Packages'
-    : 'Select & Book'}
-</Link>
-                  Select &amp; Book
-
+                {isMarriageService && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <Link
+                      to="/marriage-compatibility"
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#C59B27] px-2 py-2 text-center text-xs font-bold text-[#E6C76B] transition hover:bg-[#C59B27]/10"
+                    >
+                      {t('View Packages')}
+                    </Link>
+                    <Link
+                      to={`/enquiry?service=${service.id}`}
+                      className="inline-flex min-h-10 items-center justify-center rounded-xl bg-[#C59B27] px-2 py-2 text-center text-xs font-bold text-slate-950 transition hover:bg-[#E6C76B]"
+                    >
+                      {t('Select & Book')}
+                    </Link>
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

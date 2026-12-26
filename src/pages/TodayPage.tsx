@@ -1,6 +1,7 @@
 
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { useLanguage } from '../i18n/LanguageContext';
 import {
   Sun, CalendarDays, Sparkles, Hash, Heart,
   BriefcaseBusiness, Wallet, Activity, ChevronRight,
@@ -40,13 +41,14 @@ const lifeAreas = [
 ];
 
 const quickLinks = [
-  { title: 'Numerology', icon: Hash, path: '/free-kundali', label: 'Calculate your numbers' },
+  { title: 'Free Birth Report', icon: Hash, path: '/free-numerology-report', label: 'Explore your numerology numbers' },
   { title: 'Calendar', icon: CalendarDays, path: '/calendar', label: 'Explore important dates' },
   { title: 'Explore', icon: Compass, path: '/explore', label: 'Discover all features' },
-  { title: 'Horoscope', icon: Moon, path: '/horoscope', label: 'Read your horoscope' },
+  { title: 'Forecast', icon: Moon, path: '/horoscope', label: 'Explore numerology themes' },
 ];
 
 export function TodayPage() {
+  const { t } = useLanguage();
   const today = new Date();
 
   const dailyNumber = useMemo(() => {
@@ -69,10 +71,10 @@ export function TodayPage() {
         <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-[.25em] text-amber-300">
-              Nagika • Nakuli Numerology
+              Garuda • Nakuli Numerology
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-4xl">
-              Good day!
+              {t('Good day!')}
             </h1>
             <p className="mt-2 text-sm text-violet-200/70">
               Your daily numerology overview.
@@ -153,7 +155,7 @@ export function TodayPage() {
           <div className="rounded-3xl border border-white/10 bg-white/[.06] p-6">
             <div className="flex items-center gap-3">
               <Sun className="text-amber-300" size={25} />
-              <h2 className="text-xl font-bold">Your day</h2>
+              <h2 className="text-xl font-bold">{t('Your day')}</h2>
             </div>
 
             <p className="mt-2 text-sm text-violet-200/60">
@@ -185,7 +187,7 @@ export function TodayPage() {
         <section className="mb-8 rounded-3xl border border-white/10 bg-white/[.06] p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold">Calendar</h2>
+              <h2 className="text-xl font-bold">{t('Calendar')}</h2>
               <p className="mt-1 text-sm text-violet-200/60">
                 Plan your month and explore important dates.
               </p>
@@ -234,26 +236,26 @@ export function TodayPage() {
           <div className="flex items-center gap-3">
             <Star className="text-amber-300" size={28} />
             <span className="rounded-full bg-amber-300 px-3 py-1 text-xs font-bold text-slate-950">
-              PREMIUM REPORT
+              BIRTH NUMEROLOGY REPORT
             </span>
           </div>
 
           <h2 className="mt-4 text-2xl font-bold">
-            Discover your complete numerology report
+            Create a Basic Birth Numerology Report
           </h2>
           <p className="mt-2 max-w-xl text-sm leading-6 text-violet-100/70">
-            Explore detailed birth-number analysis, name numerology,
-            Lo Shu Grid and personalised guidance.
+            Review a free report with Birth Number, Destiny Number, Personal Year and Lo Shu Grid.
+            This tool does not calculate a Vedic Kundali.
           </p>
 
           <Link
-            to="/free-kundali"
+            to="/free-numerology-report"
             className="mt-5 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 px-6 py-3 text-sm font-bold text-slate-950"
           >
-            Explore numerology <ChevronRight size={17} />
+            Open Birth Report <ChevronRight size={17} />
           </Link>
           <p className="mt-3 text-xs text-violet-200/50">
-            You can configure free and paid report limits separately.
+            Use the report for learning and reflection; interpretations are traditional themes, not predictions.
           </p>
         </section>
       </div>
@@ -264,7 +266,7 @@ export function TodayPage() {
           <BottomLink to="/today" icon={<Sun size={19} />} label="Today" active />
           <BottomLink to="/calendar" icon={<CalendarDays size={19} />} label="Calendar" />
           <BottomLink to="/explore" icon={<Sparkles size={19} />} label="Explore" />
-          <BottomLink to="/free-kundali" icon={<Moon size={19} />} label="Kundli" />
+          <BottomLink to="/free-numerology-report" icon={<Moon size={19} />} label="Free Birth Report" />
           <BottomLink to="/contact" icon={<Star size={19} />} label="Contact" />
         </div>
       </nav>

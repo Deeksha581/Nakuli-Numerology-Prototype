@@ -9,8 +9,6 @@ import {
   Hash,
   Grid3X3,
   Star,
-  Smartphone,
-  Car,
   Wallet,
   Sparkles,
   FileText,
@@ -91,24 +89,6 @@ const reports = [
     tag: 'Annual Forecast',
   },
   {
-    number: '09',
-    title: 'Mobile Number Numerology',
-    description:
-      'Calculate the total vibration of a mobile number and understand its numerological interpretation.',
-    includes: ['Mobile number total', 'Compound number', 'Number interpretation'],
-    icon: Smartphone,
-    tag: 'Number Analysis',
-  },
-  {
-    number: '10',
-    title: 'Vehicle Number Numerology',
-    description:
-      'Explore the numerical value of a vehicle registration number and its relationship with your birth number.',
-    includes: ['Vehicle number total', 'Birth number comparison', 'Numerology insights'],
-    icon: Car,
-    tag: 'Vehicle Analysis',
-  },
-  {
     number: '11',
     title: 'Wealth & Finance Report',
     description:
@@ -137,8 +117,6 @@ const comparison = [
   ['Business Name', 'Business name and brand number analysis'],
   ['Lo Shu Grid', '3 × 3 grid and missing number interpretation'],
   ['Personal Year', 'Annual number and monthly overview'],
-  ['Mobile Number', 'Mobile number total and interpretation'],
-  ['Vehicle Number', 'Vehicle number and birth number comparison'],
   ['Wealth & Finance', 'Financial number patterns and planning themes'],
   ['Lucky Numbers & Dates', 'Number combinations and date calculations'],
 ];

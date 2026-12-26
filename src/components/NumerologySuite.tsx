@@ -9,35 +9,15 @@ import {
   Users,
 } from 'lucide-react';
 import { api } from '../api/client';
-
-const CHALDEAN_MAP: Record<string, number> = {
-  A: 1, I: 1, J: 1, Q: 1, Y: 1,
-  B: 2, K: 2, R: 2,
-  C: 3, G: 3, L: 3, S: 3,
-  D: 4, M: 4, T: 4,
-  E: 5, H: 5, N: 5, X: 5,
-  U: 6, V: 6, W: 6,
-  O: 7, Z: 7,
-  F: 8, P: 8,
-};
+import {
+  calculateDateNumbers,
+  calculateLoShuCounts,
+  calculateNameNumbers,
+  calculatePersonalYear,
+  getDateParts,
+} from '../../shared/numerology.js';
 
 const LO_SHU_LAYOUT = [4, 9, 2, 3, 5, 7, 8, 1, 6];
-
-function reduceSingle(num: number): number {
-  let current = Math.abs(num);
-  while (current > 9) {
-    current = String(current)
-      .split('')
-      .reduce((acc, d) => acc + Number(d), 0);
-  }
-  return current;
-}
-
-function calcChaldeanName(name: string): { total: number; single: number } {
-  const letters = name.toUpperCase().replace(/[^A-Z]/g, '').split('');
-  const total = letters.reduce((sum, ch) => sum + (CHALDEAN_MAP[ch] || 0), 0);
-  return { total, single: total > 0 ? reduceSingle(total) : 0 };
-}
 
 function getVisitorKey(): string {
   try {
@@ -54,79 +34,61 @@ function getVisitorKey(): string {
 
 export function NumerologySuite() {
   const [fullName, setFullName] = useState('');
-  const [dob, setDob] = useState('1994-07-15');
-  const [gender, setGender] = useState('Female');
+  const [dob, setDob] = useState('');
   const [partnerDob, setPartnerDob] = useState('');
 
   const [liked, setLiked] = useState(false);
-  const [likeCount, setLikeCount] = useState(0);
-  const [shareCount, setShareCount] = useState(0);
   const [savedNotice, setSavedNotice] = useState('');
   const [savingReport, setSavingReport] = useState(false);
 
   const analysis = useMemo(() => {
-    const cleanDob = dob.replace(/\D/g, '');
-    const digits = cleanDob.split('').map(Number).filter((n) => n >= 1 && n <= 9);
-
-    const parts = dob.split('-');
-    const day = Number(parts[2] || 0);
-    const month = Number(parts[1] || 0);
-    const year = Number(parts[0] || 2026);
-
-    const mulank = day > 0 ? reduceSingle(day) : 0;
-    const bhagyank = digits.length > 0 ? reduceSingle(digits.reduce((a, b) => a + b, 0)) : 0;
-    const personalYear =
-      month > 0 && day > 0 ? reduceSingle(day + month + reduceSingle(2026)) : 0;
-
-    const counts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 };
-    if (mulank > 0) counts[mulank] += 1;
-    if (bhagyank > 0) counts[bhagyank] += 1;
-    for (const d of digits) counts[d] += 1;
+    const currentYear = new Date().getFullYear();
+    const parts = getDateParts(dob);
+    const hasBirthDate = Boolean(
+      parts && parts.year >= 1900 && parts.year <= currentYear,
+    );
+    const dateNumbers = hasBirthDate ? calculateDateNumbers(dob) : null;
+    const mulank = dateNumbers?.mulank ?? 0;
+    const bhagyank = dateNumbers?.lifePath ?? 0;
+    const personalYear = dateNumbers
+      ? calculatePersonalYear(dateNumbers.day, dateNumbers.month, currentYear)
+      : 0;
+    const counts: Record<number, number> = hasBirthDate
+      ? calculateLoShuCounts(dob)
+      : { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 8: 0, 9: 0 };
 
     const missingNumbers = Object.entries(counts)
-      .filter(([, count]) => count === 0)
+      .filter(([, count]) => count === 0 && hasBirthDate)
       .map(([num]) => Number(num));
 
-    const nameScore = calcChaldeanName(fullName);
+    const supportedName = fullName.trim() &&
+      !/[^A-Z\s.'’-]/i.test(fullName) &&
+      /[A-Z]/i.test(fullName);
+    const nameScore = supportedName ? calculateNameNumbers(fullName) : null;
 
-    const spellingSuggestions: string[] = [];
-    if (fullName.trim() && bhagyank > 0 && nameScore.single !== bhagyank) {
-      spellingSuggestions.push(`${fullName.trim()}a`);
-      spellingSuggestions.push(`${fullName.trim()}i`);
-      spellingSuggestions.push(`${fullName.trim()}ee`);
-    }
-
-    let partnerBhagyank = 0;
-    if (partnerDob) {
-      const pDigits = partnerDob.replace(/\D/g, '').split('').map(Number).filter((n) => n > 0);
-      if (pDigits.length > 0) {
-        partnerBhagyank = reduceSingle(pDigits.reduce((a, b) => a + b, 0));
-      }
-    }
-
-    const compatibilityScore =
-      partnerBhagyank > 0 && bhagyank > 0
-        ? Math.max(55, 95 - Math.abs(bhagyank - partnerBhagyank) * 5)
-        : null;
+    const partnerParts = getDateParts(partnerDob);
+    const partnerBhagyank = partnerParts &&
+      partnerParts.year >= 1900 &&
+      partnerParts.year <= currentYear
+      ? calculateDateNumbers(partnerDob).lifePath
+      : 0;
 
     return {
       mulank,
       bhagyank,
       personalYear,
-      year,
+      currentYear,
+      hasBirthDate,
       counts,
       missingNumbers,
       nameScore,
-      spellingSuggestions,
       partnerBhagyank,
-      compatibilityScore,
     };
   }, [fullName, dob, partnerDob]);
 
   const handleLike = async () => {
     if (liked) return;
     setLiked(true);
-    setLikeCount((c) => c + 1);
     try {
       await api.logSiteEvent('like', 'numerology-suite', getVisitorKey());
     } catch {
@@ -135,12 +97,11 @@ export function NumerologySuite() {
   };
 
   const handleShare = async () => {
-    setShareCount((c) => c + 1);
-    const shareText = `${fullName || 'Numerology Chart'} — Mulank: ${analysis.mulank}, Bhagyank: ${analysis.bhagyank}, 2026 Personal Year: ${analysis.personalYear}`;
+    const shareText = `${fullName || 'Numerology Chart'} — Mulank: ${analysis.mulank}, Bhagyank: ${analysis.bhagyank}, ${analysis.currentYear} Personal Year: ${analysis.personalYear}`;
     try {
       if (navigator.share) {
         await navigator.share({
-          title: 'Nagaika Numerology Reading',
+          title: 'Nakshatra Numerology Reading',
           text: shareText,
           url: window.location.href,
         });
@@ -159,6 +120,10 @@ export function NumerologySuite() {
       setSavedNotice('Please enter your name before saving the report.');
       return;
     }
+    if (!analysis.hasBirthDate) {
+      setSavedNotice('Please enter a valid date of birth before saving the report.');
+      return;
+    }
     setSavingReport(true);
     setSavedNotice('');
     try {
@@ -166,14 +131,19 @@ export function NumerologySuite() {
         reportType: 'numerology',
         fullName: fullName.trim(),
         dateOfBirth: dob,
-        gender,
         report: {
           mulank: analysis.mulank,
           bhagyank: analysis.bhagyank,
-          personalYear2026: analysis.personalYear,
-          chaldeanNameNumber: analysis.nameScore,
+          personalYear: analysis.personalYear,
+          personalYearCalculationYear: analysis.currentYear,
+          chaldeanNameNumber: analysis.nameScore
+            ? {
+                number: analysis.nameScore.chaldeanNumber,
+                total: analysis.nameScore.chaldeanTotal,
+              }
+            : null,
           missingNumbers: analysis.missingNumbers,
-          compatibilityScore: analysis.compatibilityScore,
+          partnerBhagyank: analysis.partnerBhagyank || null,
         },
         shareWithAdmin: true,
       });
@@ -194,7 +164,7 @@ export function NumerologySuite() {
             <span>Chaldean • Lo Shu Grid • Compatibility</span>
           </div>
           <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">
-            Complete Numerology Reading Suite
+            Numerology Calculation Summary
           </h2>
         </div>
 
@@ -209,7 +179,7 @@ export function NumerologySuite() {
             }`}
           >
             <Heart className={`h-3.5 w-3.5 ${liked ? 'fill-current' : ''}`} />
-            <span>Like ({likeCount})</span>
+            <span>{liked ? 'Liked' : 'Like'}</span>
           </button>
 
           <button
@@ -218,7 +188,7 @@ export function NumerologySuite() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-[#C59B27]"
           >
             <Share2 className="h-3.5 w-3.5 text-[#8F6B12]" />
-            <span>Share ({shareCount})</span>
+            <span>Share</span>
           </button>
         </div>
       </div>
@@ -238,22 +208,12 @@ export function NumerologySuite() {
           <label className="block text-xs font-bold text-slate-700">Date of Birth</label>
           <input
             type="date"
+            required
+            max={new Date().toISOString().slice(0, 10)}
             value={dob}
             onChange={(e) => setDob(e.target.value)}
             className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
           />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-slate-700">Gender</label>
-          <select
-            value={gender}
-            onChange={(e) => setGender(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs"
-          >
-            <option value="Female">Female</option>
-            <option value="Male">Male</option>
-            <option value="Other">Other</option>
-          </select>
         </div>
         <div>
           <label className="block text-xs font-bold text-slate-700">
@@ -294,7 +254,9 @@ export function NumerologySuite() {
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-[#FAF8F5] p-4">
-          <div className="text-[11px] font-bold uppercase text-slate-500">2026 Personal Year</div>
+          <div className="text-[11px] font-bold uppercase text-slate-500">
+            {analysis.currentYear} Personal Year
+          </div>
           <div className="font-display mt-1 text-3xl font-bold text-[#8F6B12]">
             {analysis.personalYear || '—'}
           </div>
@@ -302,10 +264,10 @@ export function NumerologySuite() {
         <div className="rounded-2xl border border-slate-200 bg-[#FAF8F5] p-4">
           <div className="text-[11px] font-bold uppercase text-slate-500">Chaldean Name #</div>
           <div className="font-display mt-1 text-3xl font-bold text-slate-950">
-            {analysis.nameScore.single || '—'}
-            {analysis.nameScore.total > 0 && (
+            {analysis.nameScore?.chaldeanNumber ?? '—'}
+            {analysis.nameScore && (
               <span className="ml-1.5 text-xs font-normal text-slate-500">
-                (Total {analysis.nameScore.total})
+                (Total {analysis.nameScore.chaldeanTotal})
               </span>
             )}
           </div>
@@ -340,26 +302,30 @@ export function NumerologySuite() {
           </div>
           <p className="mt-3 text-xs text-slate-600">
             <strong>Missing Numbers:</strong>{' '}
-            {analysis.missingNumbers.length > 0 ? analysis.missingNumbers.join(', ') : 'None'}
+            {analysis.hasBirthDate
+              ? analysis.missingNumbers.length > 0
+                ? analysis.missingNumbers.join(', ')
+                : 'None'
+              : 'Enter a date of birth to calculate.'}
           </p>
         </div>
 
         <div className="space-y-4 rounded-2xl border border-slate-200 p-5 text-xs">
           <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-[#8F6B12]">
             <Users className="h-4 w-4" />
-            <span>Spelling &amp; Compatibility Insights</span>
+            <span>Name &amp; Compatibility</span>
           </div>
           <p className="text-slate-600">
-            <strong>Spelling Variations to Test:</strong>{' '}
-            {analysis.spellingSuggestions.length > 0
-              ? analysis.spellingSuggestions.join(', ')
-              : 'Enter a name to explore variations.'}
+            <strong>Chaldean Name Number:</strong>{' '}
+            {analysis.nameScore
+              ? `${analysis.nameScore.chaldeanNumber} (total ${analysis.nameScore.chaldeanTotal})`
+              : 'Enter an English name to calculate its number.'}
           </p>
           <p className="text-slate-600">
-            <strong>Compatibility Index:</strong>{' '}
-            {analysis.compatibilityScore !== null
-              ? `${analysis.compatibilityScore}% alignment (Partner Destiny #${analysis.partnerBhagyank})`
-              : 'Select a partner or co-founder DOB above to compare.'}
+            <strong>Basic Life Path comparison:</strong>{' '}
+            {analysis.partnerBhagyank > 0 && analysis.bhagyank > 0
+              ? `Your number is ${analysis.bhagyank}; the other person's number is ${analysis.partnerBhagyank}. This shows the calculated numbers only, not a compatibility score.`
+              : 'Enter both dates of birth to compare the calculated numbers.'}
           </p>
         </div>
       </div>
