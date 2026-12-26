@@ -20,9 +20,13 @@ test('ignored inserts use PostgreSQL conflict handling and return inserted rows'
   );
 });
 
-test('SQLite auto-increment primary keys become PostgreSQL serial keys', () => {
+test('PostgreSQL schema creation is repeat-safe and uses serial primary keys', () => {
   assert.equal(
     translatePostgresSchema('CREATE TABLE bookings (id INTEGER PRIMARY KEY AUTOINCREMENT)'),
-    'CREATE TABLE bookings (id SERIAL PRIMARY KEY)'
+    'CREATE TABLE IF NOT EXISTS bookings (id SERIAL PRIMARY KEY)'
+  );
+  assert.equal(
+    translatePostgresSchema('CREATE INDEX idx_bookings_created_at ON bookings(created_at)'),
+    'CREATE INDEX IF NOT EXISTS idx_bookings_created_at ON bookings(created_at)'
   );
 });

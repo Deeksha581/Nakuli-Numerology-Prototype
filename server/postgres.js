@@ -134,7 +134,11 @@ export function createPostgresDatabase(connectionString) {
 }
 
 export function translatePostgresSchema(sql) {
-  return sql.replace(
+  const idempotentSchema = sql.replace(
+    /^(\s*CREATE\s+(?:TABLE|(?:UNIQUE\s+)?INDEX)\s+)(?!IF\s+NOT\s+EXISTS\b)/i,
+    '$1IF NOT EXISTS '
+  );
+  return idempotentSchema.replace(
     /\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/gi,
     'SERIAL PRIMARY KEY'
   );
