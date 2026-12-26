@@ -13,10 +13,15 @@ import {
 import { api } from '../api/client';
 import type { ServiceItem } from '../types';
 import { useLanguage } from '../i18n/LanguageContext';
+import { PaymentQr } from '../components/PaymentQr';
 
 export function ContactPage() {
   const { t } = useLanguage();
   const [searchParams] = useSearchParams();
+  const selectedPlan = searchParams.get('plan')?.trim() || '';
+  const selectedPrice = Number(searchParams.get('price'));
+  const hasSelectedPrice =
+    Boolean(selectedPlan) && Number.isFinite(selectedPrice) && selectedPrice >= 0;
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -253,6 +258,14 @@ export function ContactPage() {
 
         {/* Office Info + Geo-Mapping */}
         <div className="space-y-6 lg:col-span-5">
+          {hasSelectedPrice && (
+            <PaymentQr
+              amountInr={selectedPrice}
+              reference={`PLAN-${selectedPlan.replace(/[^a-z0-9]/gi, '').slice(0, 18).toUpperCase()}`}
+              paymentNote="Confirm the deliverables and final amount with our team before payment."
+            />
+          )}
+
           <div className="rounded-3xl bg-[#0F172A] p-7 text-white shadow-lg">
             <h2 className="font-display text-2xl font-bold">{t('Direct Contact Details')}</h2>
             <div className="mt-5 space-y-4 text-sm text-slate-300">

@@ -11,6 +11,7 @@ import {
   CheckCircle,
   Compass,
 } from "lucide-react";
+import { PaymentQr } from "./PaymentQr";
 
 type Audience = "genz" | "adults";
 
@@ -169,7 +170,7 @@ const GenZPricingSection: React.FC = () => {
     `/contact?plan=${encodeURIComponent(name)}&price=${price}&category=${audience}`;
 
   return (
-    <section className="bg-[#080D18] px-4 py-20 text-white">
+    <section className="bg-[#080D18] px-4 pt-10 pb-20 text-white">
       <div className="max-w-7xl mx-auto">
 
         {/* Main Heading */}
@@ -444,6 +445,12 @@ const GenZPricingSection: React.FC = () => {
                 ))}
               </div>
             )}
+
+            <div className="mx-auto mt-12 max-w-md">
+              <PaymentQr
+                paymentNote="These are guide prices. Contact our team to confirm the final amount and payment reference before paying."
+              />
+            </div>
           </div>
         )}
 

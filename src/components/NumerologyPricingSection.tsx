@@ -5,7 +5,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 export function NumerologyPricingSection() {
   const { t } = useLanguage();
   return (
-    <section className="bg-[#080D18] px-4 py-16 text-white sm:py-20">
+    <section className="bg-[#080D18] px-4 pt-16 pb-10 text-white sm:pt-20 sm:pb-12">
       <div className="mx-auto max-w-7xl">
         <div className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center gap-2 rounded-full border border-[#C59B27]/40 bg-[#111B2D] px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] text-[#E6C76B]">
@@ -20,7 +20,7 @@ export function NumerologyPricingSection() {
           </p>
         </div>
 
-        <div className="mt-10 grid gap-5 md:grid-cols-2">
+        <div className="mt-10 grid gap-2 md:grid-cols-2">
           <article className="rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-6">
             <Calculator className="text-emerald-300" size={24} />
             <h3 className="mt-4 text-xl font-bold text-emerald-100">{t('Free self-service tools')}</h3>
