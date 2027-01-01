@@ -29,12 +29,6 @@ const services = [
   'Job, career, and corporate consultation',
 ];
 
-const promotionalArtwork = [
-  '/media/anand-profile-poster-01.jpeg',
-  '/media/anand-profile-poster-02.jpeg',
-  '/media/anand-profile-poster-03.jpeg',
-];
-
 export function AnandRamProfilePage() {
   const [teamProfiles, setTeamProfiles] = useState<NumerologistProfile[]>([]);
   useEffect(() => {
@@ -49,7 +43,7 @@ export function AnandRamProfilePage() {
         <div className="grid lg:grid-cols-[0.85fr_1.15fr]">
           <div className="min-h-[380px] bg-slate-900">
             <img
-              src="/media/anand-ram-palisetty-portrait.png"
+              src="/media/Anand_Ram.jpeg"
               alt="Portrait of Anand Ram Palisetty"
               className="h-full min-h-[380px] w-full object-cover object-center transition-transform duration-700 ease-out hover:scale-105"
             />
@@ -122,20 +116,20 @@ export function AnandRamProfilePage() {
           ))}
         </div>
       </section>
-      <section className="mt-8 rounded-3xl border border-slate-700 bg-[#111B2D] p-6 sm:p-8">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">Supplied promotional artwork</p>
-        <h2 className="mt-2 font-display text-3xl font-bold text-white">Anand Ram profile posters</h2>
-        <p className="mt-3 max-w-4xl text-sm leading-6 text-slate-300">
-          These are the three poster images provided for the profile. The poster wording includes a “Diploma in Numerology” and different email addresses; the certificate copies and profile details above show astrology qualifications and the email anand@arninvest.in. Please verify and correct the poster artwork before publishing it as factual information.
-        </p>
-      <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {promotionalArtwork.map((image, index) => (
-          <a key={image} href={image} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-2xl border border-slate-700 bg-[#0B1220]">
-            <img src={image} alt={`Supplied Anand Ram promotional poster ${index + 1}`} loading="lazy" className="aspect-square w-full object-cover transition duration-300 group-hover:scale-[1.02]" />
-            <span className="block p-3 text-sm text-slate-300">Open poster {index + 1}</span>
+      <section className="mx-auto mt-8 max-w-5xl overflow-hidden rounded-3xl border border-slate-700 bg-gradient-to-br from-[#17233A] via-[#111B2D] to-[#0B1020] p-6 sm:p-10">
+        <div className="grid items-center gap-8 md:grid-cols-[1fr_auto] md:gap-12">
+          <div className="max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]">Supplied promotional artwork</p>
+            <h2 className="mt-2 font-display text-3xl font-bold text-white">Anand Ram profile poster</h2>
+            <p className="mt-4 text-sm leading-6 text-slate-300">
+              View the supplied profile poster. Its qualification and contact details should be verified against the information above before publication.
+            </p>
+          </div>
+          <a href="/media/Poster.png" target="_blank" rel="noreferrer" className="group mx-auto block w-full max-w-xs overflow-hidden rounded-2xl border border-[#E6C76B]/30 bg-[#0B1220] shadow-xl shadow-black/30 transition hover:border-[#E6C76B]/70 hover:shadow-[#C59B27]/10">
+            <img src="/media/Poster.png" alt="Supplied Anand Ram promotional poster" loading="lazy" className="block h-auto w-full transition duration-300 group-hover:scale-[1.02]" />
+            <span className="block border-t border-slate-700 px-4 py-3 text-center text-sm font-medium text-[#F3E5AB]">View full-size poster ↗</span>
           </a>
-        ))}
-      </div>
+        </div>
       </section>
       {teamProfiles.length > 0 && (
         <section className="mt-8 rounded-3xl border border-slate-700 bg-[#111B2D] p-6 sm:p-8">

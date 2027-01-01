@@ -71,6 +71,7 @@ function getAnalyticsEnvironment() {
   return process.env.NODE_ENV === 'production' && isPublicUrl ? 'live' : 'local';
 }
 const MEMBERSHIP_PRICE_INR = 20;
+const CALCULATOR_UNLOCK_PRICE_INR = 20;
 const COMPATIBILITY_OFFER_EXPIRY_SETTING = 'MARRIAGE_COMPATIBILITY_OFFER_EXPIRY_DATE';
 const STUDENT_COURSE_CATALOG = {
   'Numerology Basics': { price: 999, level: 'Beginner' },
@@ -655,6 +656,72 @@ export function createApp() {
     return res.json({ valid: Boolean(pass) });
   });
 
+  app.post('/api/calculator-unlock-requests', async (req, res) => {
+    const gateId = String(req.body?.gateId || '').trim();
+    const amountInr = Number(req.body?.amountInr);
+    const paymentReference = String(req.body?.paymentReference || '').trim();
+    if (!/^[A-Za-z0-9._-]{1,120}$/.test(gateId)) {
+      return res.status(400).json({ error: 'Choose a valid calculator download.' });
+    }
+    if (!Number.isSafeInteger(amountInr) || amountInr !== CALCULATOR_UNLOCK_PRICE_INR) {
+      return res.status(400).json({ error: `The calculator download price is ₹${CALCULATOR_UNLOCK_PRICE_INR}.` });
+    }
+    if (!/^[A-Za-z0-9 _.-]{4,120}$/.test(paymentReference)) {
+      return res.status(400).json({ error: 'Enter the UPI transaction reference from your payment app.' });
+    }
+
+    const db = getDb();
+    const existing = await db.prepare(
+      'SELECT id FROM calculator_unlock_requests WHERE payment_reference = ?'
+    ).get(paymentReference);
+    if (existing) return res.status(409).json({ error: 'This UPI transaction reference has already been submitted.' });
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let result;
+    try {
+      result = await db.prepare(`
+        INSERT INTO calculator_unlock_requests
+          (gate_id, amount_inr, payment_reference, token_hash, requested_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(gateId, CALCULATOR_UNLOCK_PRICE_INR, paymentReference, tokenHash, new Date().toISOString());
+    } catch (error) {
+      if (isUniqueConstraintViolation(error)) {
+        return res.status(409).json({ error: 'This UPI transaction reference has already been submitted.' });
+      }
+      throw error;
+    }
+
+    const id = Number(result.lastInsertRowid);
+    const notifications = await dispatchAdminNotifications({
+      relatedType: 'CALCULATOR_UNLOCK',
+      relatedId: id,
+      subject: `Calculator download payment review #${id}`,
+      summary: `Review a ₹${CALCULATOR_UNLOCK_PRICE_INR} calculator unlock request for ${gateId}. UPI transaction reference: ${paymentReference}. Verify payment in the AUM Capital account before approving.`,
+      clientName: 'Calculator download user',
+    });
+    return res.status(201).json({ id, token, status: 'PENDING', notifications });
+  });
+
+  app.post('/api/calculator-unlock-requests/:id/status', async (req, res) => {
+    const id = Number(req.params.id);
+    const token = String(req.body?.token || '').trim();
+    if (!Number.isSafeInteger(id) || id < 1 || !/^[a-f0-9]{64}$/i.test(token)) {
+      return res.status(404).json({ error: 'Payment request not found.' });
+    }
+    const request = await getDb().prepare(`
+      SELECT status, token_hash FROM calculator_unlock_requests WHERE id = ?
+    `).get(id);
+    if (!request) return res.status(404).json({ error: 'Payment request not found.' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expectedHash = Buffer.from(request.token_hash, 'hex');
+    const suppliedHash = Buffer.from(tokenHash, 'hex');
+    if (expectedHash.length !== suppliedHash.length || !crypto.timingSafeEqual(expectedHash, suppliedHash)) {
+      return res.status(404).json({ error: 'Payment request not found.' });
+    }
+    return res.json({ status: request.status });
+  });
+
   // ==========================================
   // ₹20 YOUTUBE MEMBERSHIP ORDER & VERIFICATION
   // ==========================================
@@ -801,6 +868,7 @@ export function createApp() {
   app.get('/api/analytics/summary', async (_req, res) => {
     const db = getDb();
     const environment = getAnalyticsEnvironment();
+    const publicTrafficEnvironment = 'live';
     const pageViews = (await db
       .prepare("SELECT COUNT(*) AS count FROM site_events WHERE event_type = 'page_view' AND environment = ?")
       .get(publicTrafficEnvironment))?.count || 0;
@@ -950,6 +1018,12 @@ export function createApp() {
       FROM media_membership_requests
       ORDER BY requested_at DESC LIMIT 100
     `).all());
+    const calculatorUnlockRequests = (await db.prepare(`
+      SELECT id, gate_id AS gateId, amount_inr AS amountInr,
+        payment_reference AS paymentReference, status, requested_at AS requestedAt
+      FROM calculator_unlock_requests
+      ORDER BY requested_at DESC LIMIT 100
+    `).all());
     const settings = (await getSystemSettings());
 
     return res.json({
@@ -972,6 +1046,7 @@ export function createApp() {
       reports,
       coursePaymentRequests,
       mediaMembershipRequests,
+      calculatorUnlockRequests,
       analytics: { mode: analyticsEnvironment, dailyTraffic, topPages },
       settings,
     });
@@ -1095,6 +1170,33 @@ export function createApp() {
       emailDelivered,
       accessCode: status === 'APPROVED' && !emailDelivered ? accessToken : undefined,
     });
+  });
+
+  app.patch('/api/admin/calculator-unlock-requests/:id', requireAdmin, async (req, res) => {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').toUpperCase();
+    if (!Number.isSafeInteger(id) || id < 1 || !['APPROVED', 'REJECTED'].includes(status)) {
+      return res.status(400).json({ error: 'Choose a valid calculator payment request and decision.' });
+    }
+
+    const db = getDb();
+    const request = await db.prepare(
+      'SELECT id, status FROM calculator_unlock_requests WHERE id = ?'
+    ).get(id);
+    if (!request) return res.status(404).json({ error: 'Calculator payment request not found.' });
+    if (request.status !== 'PENDING') {
+      return res.status(409).json({ error: 'This calculator payment request has already been reviewed.' });
+    }
+
+    const updated = await db.prepare(`
+      UPDATE calculator_unlock_requests
+      SET status = ?, reviewed_at = ?
+      WHERE id = ? AND status = 'PENDING'
+    `).run(status, new Date().toISOString(), id);
+    if (updated.changes !== 1) {
+      return res.status(409).json({ error: 'This calculator payment request was already updated.' });
+    }
+    return res.json({ updated: true, status });
   });
 
   app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {

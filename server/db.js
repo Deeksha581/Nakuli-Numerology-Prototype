@@ -524,6 +524,21 @@ function initializeSqliteDatabase(db) {
 
     CREATE INDEX IF NOT EXISTS idx_media_membership_requests_email
       ON media_membership_requests(email, status);
+
+    CREATE TABLE IF NOT EXISTS calculator_unlock_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      gate_id TEXT NOT NULL,
+      amount_inr INTEGER NOT NULL,
+      payment_reference TEXT NOT NULL UNIQUE,
+      token_hash TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      requested_at TEXT NOT NULL,
+      reviewed_at TEXT,
+      admin_note TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_calculator_unlock_requests_status
+      ON calculator_unlock_requests(status, requested_at);
   `);
 
   // Existing student accounts keep their original paid course after upgrade.

@@ -15,12 +15,22 @@ export function AboutPage() {
           {t('Garuda Nakuli & Nakshatra Numerology')}
         </h1>
         <p className="mt-4 text-base leading-relaxed text-slate-300">
-          Garuda Nakuli & Nakshatra Numerology offers date-of-birth and name numerology tools,
-          learning resources, and consultation enquiries from Bengaluru and online. Topics include
-          personal questions, relationships, career and education choices, and business needs.
-          Numerology readings present traditional interpretations for reflection, not guaranteed
-          outcomes.
+          Explore a numerology name calculator, online Kundali matching, a birth-date Match Maker,
+          and quick repeating-number checks such as the 1111 meaning. The tools show their methods
+          without presenting symbolic numerology as a destiny verdict. Guides and consultation
+          options are available for visitors in Bengaluru and online.
         </p>
+        <nav aria-label="Popular numerology tools" className="mt-6 flex flex-wrap gap-3">
+          <Link to="/calculators/name-number-numerology" className="rounded-full border border-[#C59B27]/50 px-4 py-2 text-sm font-semibold text-[#E6C76B] hover:bg-[#C59B27]/10">
+            Numerology Name Calculator
+          </Link>
+          <Link to="/kundali-matching" className="rounded-full border border-[#C59B27]/50 px-4 py-2 text-sm font-semibold text-[#E6C76B] hover:bg-[#C59B27]/10">
+            Online Kundali Matching
+          </Link>
+          <Link to="/calculators/match-maker" className="rounded-full border border-[#C59B27]/50 px-4 py-2 text-sm font-semibold text-[#E6C76B] hover:bg-[#C59B27]/10">
+            Match Maker
+          </Link>
+        </nav>
       </div>
 
       {/* Vision & Mission */}

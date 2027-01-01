@@ -30,6 +30,15 @@ test('API endpoints and booking workflow', async (t) => {
     assert.equal(data.domain, 'nakshatranumerology.in');
   });
 
+  await t.test('GET /api/analytics/summary returns traffic counts', async () => {
+    const res = await fetch(`${baseUrl}/api/analytics/summary`);
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(typeof data.pageViews, 'number');
+    assert.equal(typeof data.uniqueVisitors, 'number');
+    assert.ok(['live', 'local'].includes(data.mode));
+  });
+
   await t.test('GET /api/services returns 12 services', async () => {
     const res = await fetch(`${baseUrl}/api/services`);
     const data = await res.json();
@@ -456,6 +465,95 @@ test('API endpoints and booking workflow', async (t) => {
       headers: adminHeaders,
       body: JSON.stringify({ status: 'APPROVED' }),
     })).status, 409);
+  });
+
+  await t.test('calculator unlock requests stay pending until an admin approves payment', async () => {
+    const paymentReference = `CALC-${crypto.randomUUID()}`;
+    const invalidAmount = await fetch(`${baseUrl}/api/calculator-unlock-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gateId: 'vibe-card', amountInr: 19, paymentReference }),
+    });
+    assert.equal(invalidAmount.status, 400);
+
+    const createdResponse = await fetch(`${baseUrl}/api/calculator-unlock-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gateId: 'vibe-card', amountInr: 20, paymentReference }),
+    });
+    const created = await createdResponse.json();
+    assert.equal(createdResponse.status, 201);
+    assert.equal(created.status, 'PENDING');
+    assert.match(created.token, /^[a-f0-9]{64}$/);
+    const duplicateReference = await fetch(`${baseUrl}/api/calculator-unlock-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gateId: 'vibe-card', amountInr: 20, paymentReference }),
+    });
+    assert.equal(duplicateReference.status, 409);
+
+    const invalidToken = await fetch(`${baseUrl}/api/calculator-unlock-requests/${created.id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: 'a'.repeat(64) }),
+    });
+    assert.equal(invalidToken.status, 404);
+
+    const pending = await fetch(`${baseUrl}/api/calculator-unlock-requests/${created.id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: created.token }),
+    });
+    assert.equal((await pending.json()).status, 'PENDING');
+
+    const headers = { 'Content-Type': 'application/json', 'x-admin-key': 'nakuli5-admin-2026' };
+    const unauthorizedReview = await fetch(`${baseUrl}/api/admin/calculator-unlock-requests/${created.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'APPROVED' }),
+    });
+    assert.equal(unauthorizedReview.status, 401);
+
+    const dashboard = await fetch(`${baseUrl}/api/admin/dashboard`, { headers }).then((response) => response.json());
+    assert.equal(dashboard.calculatorUnlockRequests.find((request) => request.id === created.id).paymentReference, paymentReference);
+
+    const reviewed = await fetch(`${baseUrl}/api/admin/calculator-unlock-requests/${created.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'APPROVED' }),
+    });
+    assert.equal(reviewed.status, 200);
+
+    const approved = await fetch(`${baseUrl}/api/calculator-unlock-requests/${created.id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: created.token }),
+    });
+    assert.equal((await approved.json()).status, 'APPROVED');
+    assert.equal((await fetch(`${baseUrl}/api/admin/calculator-unlock-requests/${created.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'APPROVED' }),
+    })).status, 409);
+
+    const rejectedReference = `CALC-${crypto.randomUUID()}`;
+    const rejectedRequest = await fetch(`${baseUrl}/api/calculator-unlock-requests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gateId: 'vibe-card', amountInr: 20, paymentReference: rejectedReference }),
+    }).then((response) => response.json());
+    const rejectedReview = await fetch(`${baseUrl}/api/admin/calculator-unlock-requests/${rejectedRequest.id}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ status: 'REJECTED' }),
+    });
+    assert.equal(rejectedReview.status, 200);
+    const rejectedStatus = await fetch(`${baseUrl}/api/calculator-unlock-requests/${rejectedRequest.id}/status`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: rejectedRequest.token }),
+    });
+    assert.equal((await rejectedStatus.json()).status, 'REJECTED');
   });
 
   await t.test('legacy Razorpay checkout endpoints are retired', async () => {

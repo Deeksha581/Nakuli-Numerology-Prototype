@@ -6,3 +6,13 @@ data/*.db-wal
 data/.student-session-secret
 .env
 .DS_Store
+
+# Local research and translation work
+/.claude/launch.json
+/GenZ_Keyword_Planner.xlsx
+/GenZ_Website_Comparison.xlsx
+/GenZ_Website_Detailed_Comparison.xlsx
+/fix_i18n.py
+/fix_i18n2.py
+/multilingual_keywords.txt
+/seo_blueprint.txt

@@ -82,6 +82,21 @@ export function ServicesPage() {
         </Link>
       </div>
 
+      <section className="mt-6 rounded-2xl border border-slate-700 bg-[#111B2D] p-5">
+        <h2 className="font-display text-xl font-bold text-white">
+          Want a quick check before booking?
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-300">
+          Try the free numerology name calculator, online Kundali matching or Match Maker first.
+          Each shows what it calculates; a consultation is a separate service.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-[#E6C76B]">
+          <Link to="/calculators/name-number-numerology" className="underline underline-offset-4">Name Number Calculator</Link>
+          <Link to="/kundali-matching" className="underline underline-offset-4">Kundali Matching</Link>
+          <Link to="/calculators/match-maker" className="underline underline-offset-4">Match Maker</Link>
+        </div>
+      </section>
+
       {loading ? (
         <div className="py-20 text-center text-sm text-slate-400">{t('Loading services...')}</div>
       ) : (

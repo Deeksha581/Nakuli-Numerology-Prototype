@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { AlertCircle, Calculator, Sparkles } from 'lucide-react';
 import { api } from '../api/client';
 import type { KundaliBirthInput, KundaliMatchResult } from '../api/client';
+import { YouTubeSubscriptionGate } from './YouTubeSubscriptionGate';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const inputClass =
   'mt-1.5 w-full rounded-xl border border-slate-600 bg-slate-900 px-4 py-3 text-sm text-white placeholder-slate-400 focus:border-[#E6C76B] focus:outline-none';
@@ -69,6 +71,7 @@ function BirthDetails({
 }
 
 export function KundaliMatchingCalculator() {
+  const { t } = useLanguage();
   const [groom, setGroom] = useState<KundaliBirthInput>({
     date: '',
     time: '',
@@ -82,6 +85,17 @@ export function KundaliMatchingCalculator() {
   const [result, setResult] = useState<KundaliMatchResult | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resultsUnlocked, setResultsUnlocked] = useState(false);
+
+  const gateId = 'kundali-matching';
+  useEffect(() => {
+    const unlocked = localStorage.getItem(`nakuli-unlock-${gateId}`);
+    setResultsUnlocked(unlocked === 'true');
+  }, [gateId]);
+
+  const handleUnlock = () => {
+    setResultsUnlocked(true);
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -115,11 +129,11 @@ export function KundaliMatchingCalculator() {
         36-Point Guna Milan
       </div>
       <h2 className="font-display mt-3 text-2xl font-bold sm:text-3xl">
-        Calculate a Kundali Match
+        Quick Online Kundali Matching
       </h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
-        Enter both people’s birth details to see the traditional Ashtakoota
-        score out of 36 and a breakdown of all eight Kootas.
+        Enter both birth details for a 36-Guna Ashtakoota score and all eight koota results.
+        A clear matching snapshot—not a complete chart or relationship verdict.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -151,7 +165,18 @@ export function KundaliMatchingCalculator() {
         </button>
       </form>
 
-      {result && (
+      {result && !resultsUnlocked && (
+        <YouTubeSubscriptionGate
+          gateId="kundali-matching"
+          contentTitle={t('36-Guna Vibe Check • Green Flag Scanner')}
+          contentDescription={t('Your personalized Kundali matching results are ready. Subscribe to our YouTube channel and pay ₹20 to unlock full access.')}
+          onUnlock={handleUnlock}
+          price={20}
+          unlockButtonText={t('Unlock Results')}
+        />
+      )}
+
+      {result && resultsUnlocked && (
         <section
           aria-live="polite"
           className="mt-6 rounded-2xl border border-[#C59B27]/40 bg-slate-900 p-5"

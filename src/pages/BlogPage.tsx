@@ -57,6 +57,59 @@ export function BlogPage() {
         </div>
       </div>
 
+      <article className="mt-8 rounded-3xl border border-[#C59B27]/30 bg-[#111B2D] p-6 sm:p-8">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
+          <Sparkles className="h-4 w-4" />
+          Repeating-number quick read
+        </div>
+        <h2 className="mt-3 font-display text-2xl font-bold text-white">
+          1111 Meaning: A Quick Angel Number Check
+        </h2>
+        <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-300">
+          If you searched for 1111 meaning or what does 11:11 angel number mean, this calculator treats four repeating 1s as a
+          symbolic prompt and shows the traditional theme associated with digit 1. It is a
+          reflection—not a prediction or a promise about what happens next.
+        </p>
+        <Link
+          to="/calculators?type=angel#working-calculator"
+          className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#E6C76B] hover:text-white"
+        >
+          Try the Angel Number &amp; 1111 Meaning check <ArrowRight className="h-4 w-4" />
+        </Link>
+      </article>
+
+      <section className="mt-8" aria-labelledby="repeating-number-meanings">
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#E6C76B]">
+          Repeating number meanings
+        </p>
+        <h2 id="repeating-number-meanings" className="mt-2 font-display text-2xl font-bold text-white">
+          1111, 222, 444 and 777 Angel Number Meaning
+        </h2>
+        <p className="mt-2 max-w-3xl text-sm leading-7 text-slate-300">
+          Search for “what does 1111 mean,” “222 meaning angel numbers,” “444 angel number
+          meaning” or “4444 angel number meaning”? The repeated-number calculator shows a
+          traditional theme for a repeated digit. These meanings are spiritual beliefs for
+          reflection, not predictions or guarantees.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['1111 meaning', 'What does 1111 mean? Check the traditional theme for repeated 1s.'],
+            ['222 angel number meaning', 'Explore a traditional reflection for repeated 2s.'],
+            ['444 angel number meaning', 'Explore a traditional reflection for repeated 4s.'],
+            ['777 angel number meaning', 'Explore a traditional reflection for repeated 7s.'],
+          ].map(([title, detail]) => (
+            <Link
+              key={title}
+              to="/calculators?type=angel#working-calculator"
+              className="rounded-2xl border border-slate-700 bg-[#111B2D] p-4 transition hover:border-[#E6C76B]/60"
+            >
+              <h3 className="font-semibold text-white">{title}</h3>
+              <p className="mt-2 text-xs leading-5 text-slate-400">{detail}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
       {/* Number Selector Pills */}
       <div className="mt-8 flex flex-wrap gap-2">
         <button
@@ -138,7 +191,7 @@ export function BlogPage() {
               </div>
 
               <h2 className="font-display mt-4 text-2xl font-bold text-white group-hover:text-[#F3E5AB]">
-                Number {lp.number}: {lp.archetype}
+                Number {lp.number} in Numerology: {lp.archetype}
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-slate-300">{lp.characteristics}</p>
 

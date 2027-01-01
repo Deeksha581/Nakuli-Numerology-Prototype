@@ -5,7 +5,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import {
   Sun, CalendarDays, Sparkles, Hash, Heart,
   BriefcaseBusiness, Wallet, Activity, ChevronRight,
-  Moon, Star, Compass
+  Moon, Star
 } from 'lucide-react';
 
 const reduceNumber = (value: number): number => {
@@ -41,10 +41,11 @@ const lifeAreas = [
 ];
 
 const quickLinks = [
-  { title: 'Free Birth Report', icon: Hash, path: '/free-numerology-report', label: 'Explore your numerology numbers' },
-  { title: 'Calendar', icon: CalendarDays, path: '/calendar', label: 'Explore important dates' },
-  { title: 'Explore', icon: Compass, path: '/explore', label: 'Discover all features' },
-  { title: 'Forecast', icon: Moon, path: '/horoscope', label: 'Explore numerology themes' },
+  { title: 'Numerology Calculator by Date of Birth', icon: Hash, path: '/free-numerology-report', label: 'Life Path, Birthday and Lo Shu numbers' },
+  { title: 'Angel Number & 1111 Meaning', icon: Sparkles, path: '/calculators?type=angel#working-calculator', label: 'A repeating-number vibe check' },
+  { title: 'Numerology Name Calculator', icon: Hash, path: '/calculators/name-number-numerology', label: 'Compare Chaldean and Pythagorean values' },
+  { title: 'Online Kundali Matching', icon: Heart, path: '/kundali-matching', label: 'See the 36-Guna score breakdown' },
+  { title: 'Numerology Match Maker', icon: Heart, path: '/calculators/match-maker', label: 'Compare two Life Path numbers' },
 ];
 
 export function TodayPage() {
@@ -74,10 +75,10 @@ export function TodayPage() {
               Garuda • Nakuli Numerology
             </p>
             <h1 className="mt-2 text-3xl font-bold sm:text-4xl">
-              {t('Good day!')}
+              {t("Today's Number Vibe")}
             </h1>
             <p className="mt-2 text-sm text-violet-200/70">
-              Your daily numerology overview.
+              A quick date-based numerology check—clear, symbolic, and not a prediction.
             </p>
           </div>
 
@@ -94,7 +95,7 @@ export function TodayPage() {
         </header>
 
         {/* Quick navigation */}
-        <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <section className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {quickLinks.map(item => {
             const Icon = item.icon;
             return (
@@ -184,7 +185,7 @@ export function TodayPage() {
         </section>
 
         {/* Calendar preview */}
-        <section className="mb-8 rounded-3xl border border-white/10 bg-white/[.06] p-6">
+        <section id="calendar" className="mb-8 rounded-3xl border border-white/10 bg-white/[.06] p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold">{t('Calendar')}</h2>
@@ -224,7 +225,7 @@ export function TodayPage() {
           </div>
 
           <Link
-            to="/calendar"
+            to="/today#calendar"
             className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-amber-300"
           >
             Open full calendar <ChevronRight size={17} />
@@ -264,8 +265,8 @@ export function TodayPage() {
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#100d29]/95 px-3 py-3 backdrop-blur-xl">
         <div className="mx-auto flex max-w-xl items-center justify-around">
           <BottomLink to="/today" icon={<Sun size={19} />} label="Today" active />
-          <BottomLink to="/calendar" icon={<CalendarDays size={19} />} label="Calendar" />
-          <BottomLink to="/explore" icon={<Sparkles size={19} />} label="Explore" />
+          <BottomLink to="/today#calendar" icon={<CalendarDays size={19} />} label="Calendar" />
+          <BottomLink to="/calculators" icon={<Sparkles size={19} />} label="Calculators" />
           <BottomLink to="/free-numerology-report" icon={<Moon size={19} />} label="Free Birth Report" />
           <BottomLink to="/contact" icon={<Star size={19} />} label="Contact" />
         </div>

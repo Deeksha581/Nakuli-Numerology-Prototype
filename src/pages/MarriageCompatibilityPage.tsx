@@ -9,17 +9,12 @@ import {
   Heart,
   HeartHandshake,
   MessageSquarePlus,
-  Share2,
   ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
-import {
-  calculateDateNumbers,
-  getDateParts,
-} from '../../shared/numerology.js';
 import {
   MARRIAGE_COMPATIBILITY_PRICING,
 } from '../../shared/pricing.js';
@@ -180,24 +175,11 @@ const FAQ_ITEMS: FaqItem[] = [
 const INITIAL_COMMENTS: VisitorQueryComment[] = [];
 const SAMPLE_COMMENT_IDS = new Set(['c-1', 'c-2', 'q-1', 'q-2']);
 
-function calculateLifePath(dateStr: string): number | null {
-  const parts = getDateParts(dateStr);
-  if (!parts || parts.year < 1900 || parts.year > new Date().getFullYear()) return null;
-  return calculateDateNumbers(dateStr).lifePath;
-}
-
 export function MarriageCompatibilityPage() {
   const navigate = useNavigate();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanTier>('advanced');
   const [modalOpen, setModalOpen] = useState(false);
-
-  // Free quick preview widget state
-  const [previewPersonA, setPreviewPersonA] = useState('');
-  const [previewDobA, setPreviewDobA] = useState('');
-  const [previewPersonB, setPreviewPersonB] = useState('');
-  const [previewDobB, setPreviewDobB] = useState('');
-  const [copiedShare, setCopiedShare] = useState(false);
 
   // Interactive FAQ & Comments + Admin Reply state
   const [openFaqId, setOpenFaqId] = useState<string | null>('women-offer');
@@ -365,41 +347,10 @@ export function MarriageCompatibilityPage() {
     (item) => item[selectedPlan]
   );
 
-  const lifePathA = calculateLifePath(previewDobA);
-  const lifePathB = calculateLifePath(previewDobB);
-
   const openModalForPlan = (tier: PlanTier) => {
     setSelectedPlan(tier);
     setError('');
     setModalOpen(true);
-  };
-
-  const applyPreviewToModal = () => {
-    if (previewPersonA.trim()) setFullName(previewPersonA.trim());
-    if (previewDobA) setDob(previewDobA);
-    if (previewPersonB.trim()) setPartnerName(previewPersonB.trim());
-    if (previewDobB) setPartnerDob(previewDobB);
-    openModalForPlan(selectedPlan);
-  };
-
-  const handleSharePreview = async () => {
-    const labelA = previewPersonA.trim() || 'Partner 1';
-    const labelB = previewPersonB.trim() || 'Partner 2';
-    const text =
-      lifePathA !== null && lifePathB !== null
-        ? `${labelA} & ${labelB} — Basic Numerology Comparison: Life Path ${lifePathA} and ${lifePathB}. This is not a compatibility score. See our marriage compatibility packages:`
-        : `Explore Marriage Compatibility, 36-Point Ashtakoota & Numerology Packages (women may request the reviewed offer):`;
-    const shareUrl = `${window.location.origin}/marriage-compatibility`;
-
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${text} ${shareUrl}`);
-        setCopiedShare(true);
-        setTimeout(() => setCopiedShare(false), 2500);
-      }
-    } catch {
-      // Ignore clipboard errors
-    }
   };
 
   const handleCommentSubmit = async (e: SyntheticEvent<HTMLFormElement>) => {
@@ -605,103 +556,23 @@ export function MarriageCompatibilityPage() {
           </div>
         )}
 
-        {/* Free Quick Life Path & Compatibility Preview Widget */}
         <section className="mt-10 rounded-3xl border border-[#C59B27]/50 bg-[#101827] p-6 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
-                Free Numerology Comparison
-              </span>
-              <h2 className="font-display mt-1 text-2xl font-bold text-white">
-                Compare Two Life Path Numbers
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={handleSharePreview}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#C59B27]/60 bg-[#172238] px-4 py-2 text-xs font-bold text-[#E6C76B] transition hover:border-[#FFD700]"
-            >
-              <Share2 className="h-4 w-4" />
-              <span>{copiedShare ? 'Copied Share Summary!' : 'Copy Shareable Note'}</span>
-            </button>
-          </div>
-
-          <div className="mt-5 grid gap-4 md:grid-cols-2">
-            <div className="rounded-2xl border border-slate-800 bg-[#172238] p-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
-                First Person
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={previewPersonA}
-                  onChange={(e) => setPreviewPersonA(e.target.value)}
-                  placeholder="Name (optional)"
-                  className="rounded-xl border border-slate-700 bg-[#080E1B] px-3 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                />
-                <input
-                  type="date"
-                  value={previewDobA}
-                  onChange={(e) => setPreviewDobA(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-[#080E1B] px-3 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                />
-              </div>
-              {lifePathA !== null && (
-                <p className="mt-2.5 text-xs text-amber-200">
-                  Life Path Number: <strong className="text-[#FFD700]">{lifePathA}</strong>
-                </p>
-              )}
-            </div>
-
-            <div className="rounded-2xl border border-slate-800 bg-[#172238] p-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
-                Second Person / Partner
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={previewPersonB}
-                  onChange={(e) => setPreviewPersonB(e.target.value)}
-                  placeholder="Partner name (optional)"
-                  className="rounded-xl border border-slate-700 bg-[#080E1B] px-3 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                />
-                <input
-                  type="date"
-                  value={previewDobB}
-                  onChange={(e) => setPreviewDobB(e.target.value)}
-                  className="rounded-xl border border-slate-700 bg-[#080E1B] px-3 py-2 text-sm text-white focus:border-[#FFD700] focus:outline-none"
-                />
-              </div>
-              {lifePathB !== null && (
-                <p className="mt-2.5 text-xs text-amber-200">
-                  Life Path Number: <strong className="text-[#FFD700]">{lifePathB}</strong>
-                </p>
-              )}
-            </div>
-          </div>
-
-          {lifePathA !== null && lifePathB !== null && (
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#FFD700]/50 bg-[#2A1F06] p-4">
-              <div>
-                <div className="text-xs font-extrabold uppercase tracking-wider text-[#E6C76B]">
-                  Basic Life Path Comparison
-                </div>
-                <div className="mt-1 text-2xl font-black text-[#FFD700]">
-                  {lifePathA} &amp; {lifePathB}
-                </div>
-                <p className="mt-1 text-xs text-amber-100/85">
-                  These are the calculated Life Path numbers only, not a compatibility score. Full Ashtakoota matching requires a separate chart calculation.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={applyPreviewToModal}
-                className="rounded-xl bg-[#FFD700] px-5 py-2.5 text-xs font-black text-[#080E1B] transition hover:bg-[#E6C76B]"
-              >
-                Use Details in {activePlan.name} Booking
-              </button>
-            </div>
-          )}
+          <span className="text-xs font-bold uppercase tracking-wider text-[#E6C76B]">
+            Free Instant
+          </span>
+          <h2 className="font-display mt-2 text-2xl font-bold text-white">
+            Try the Numerology Match Maker
+          </h2>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
+            Compare two Life Path numbers on the dedicated Match Maker page. This page is for
+            consultation packages and does not repeat that calculator.
+          </p>
+          <Link
+            to="/calculators/match-maker"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#FFD700] px-5 py-3 text-sm font-bold text-[#080E1B] transition hover:bg-[#E6C76B]"
+          >
+            Open Match Maker
+          </Link>
         </section>
 
         {/* Package Cards */}

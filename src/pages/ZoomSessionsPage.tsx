@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarDays, CheckCircle2, Clock3, Video } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Clock3, Video, AlertCircle, WifiOff } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api, type ZoomSessionItem } from '../api/client';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -13,14 +13,17 @@ export function ZoomSessionsPage() {
   const [error, setError] = useState('');
   const [booking, setBooking] = useState<{ title: string; startsAt: string; durationMinutes: number; meetingUrl: string } | null>(null);
   const [form, setForm] = useState({ fullName: '', email: '', phone: '', question: '' });
+  const [apiUnavailable, setApiUnavailable] = useState(false);
 
   const loadSessions = async () => {
     setLoading(true);
     try {
       const result = await api.getZoomSessions();
       setSessions(result.sessions);
+      setApiUnavailable(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load Zoom sessions.');
+      setApiUnavailable(true);
     } finally {
       setLoading(false);
     }
@@ -72,8 +75,18 @@ export function ZoomSessionsPage() {
           <>
             {error && <p role="alert" className="mx-auto mt-6 max-w-2xl rounded-xl border border-rose-400/40 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}
 
+            {apiUnavailable && (
+              <section className="mx-auto mt-10 max-w-2xl rounded-2xl border border-amber-500/40 bg-amber-950/30 p-7 text-center">
+                <WifiOff className="mx-auto text-amber-400" size={40} />
+                <h2 className="mt-4 text-xl font-bold text-amber-300">Zoom Sessions Unavailable (Local Development)</h2>
+                <p className="mt-3 text-sm text-slate-300">The Zoom sessions API requires a backend server. This feature works when deployed with a configured database.</p>
+                <p className="mt-2 text-xs text-slate-400">For local testing, sessions will appear once the backend is running.</p>
+                <Link to="/enquiry" className="mt-5 inline-flex rounded-xl border border-[#C59B27] px-5 py-2.5 text-sm font-semibold text-[#E6C76B]">Request an appointment via enquiry</Link>
+              </section>
+            )}
+
             <section className="mt-10 grid gap-4 md:grid-cols-2">
-              {loading ? <p className="text-center text-slate-400 md:col-span-2">Loading available sessions…</p> : sessions.length === 0 ? (
+              {loading ? <p className="text-center text-slate-400 md:col-span-2">Loading available sessions…</p> : sessions.length === 0 && !apiUnavailable ? (
                 <div className="rounded-2xl border border-white/10 bg-[#111B2D] p-7 text-center md:col-span-2">
                   <CalendarDays className="mx-auto text-[#E6C76B]" size={32} />
                   <h2 className="mt-3 text-xl font-bold">No open Zoom sessions yet</h2>

@@ -152,13 +152,13 @@ const featureLinks = [
     title: "Birth Number & Life Path",
     description: "Use your date of birth to calculate your core numerology numbers.",
     icon: Star,
-    href: "/calculators?type=birth#working-calculator",
+    href: "/free-numerology-report",
   },
   {
-    title: "Name Numerology",
+    title: "Numerology Name Calculator",
     description: "Compare name-number results using Chaldean or Pythagorean values.",
     icon: UserRound,
-    href: "/calculators?type=name#working-calculator",
+    href: "/calculators/name-number-numerology",
   },
   {
     title: "Lo Shu Grid",
@@ -167,16 +167,10 @@ const featureLinks = [
     href: "/calculators?type=loshu#working-calculator",
   },
   {
-    title: "Marriage Compatibility",
-    description: "Compare two Life Path numbers with the basic numerology tool.",
+    title: "Numerology Match Maker",
+    description: "Compare two Life Path numbers with the birth-date numerology tool.",
     icon: Heart,
-    href: "/calculators?type=compatibility#working-calculator",
-  },
-  {
-    title: "Personal Year",
-    description: "Calculate a Personal Year number using your birth date and a selected year.",
-    icon: CalendarDays,
-    href: "/calculators?type=personalYear#working-calculator",
+    href: "/calculators/match-maker",
   },
   {
     title: "Business Name Guidance",
@@ -322,12 +316,12 @@ export default function ExplorePage() {
           </div>
 
           <h1 className="text-3xl font-bold leading-tight text-[#F8F5ED] sm:text-5xl">
-            Name Numerology &amp; Daily Number
+            Daily Name Numerology Reading
           </h1>
 
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-[#C4CAD4] sm:text-base">
-            Compare your name number using Chaldean or Pythagorean values, then see the date-based
-            number and its traditional reflection for today.
+            Explore today's name numerology reading using Chaldean or Pythagorean values, then see
+            the date-based number and its traditional reflection.
           </p>
 
           <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#C9A44C]/30 bg-[#172238] px-4 py-2 text-sm text-[#E8C66A]">
@@ -382,11 +376,11 @@ export default function ExplorePage() {
             </div>
 
             <h2 className="text-2xl font-bold">
-              Get Your Daily Reading
+              Get Your Daily Name Numerology Reading
             </h2>
 
             <p className="mt-2 text-sm text-[#C4CAD4]">
-              Enter your name to discover your numerology for today.
+              Enter your name for a Chaldean or Pythagorean daily name numerology reading.
             </p>
           </div>
 
@@ -497,7 +491,7 @@ export default function ExplorePage() {
             {/* Number cards */}
             <div className="grid gap-4 sm:grid-cols-3">
               <NumberCard
-                label="Your Name Number"
+                label="Your Numerology Name Number"
                 number={reading.nameNumber}
                 detail={`${reading.method === "chaldean" ? "Chaldean" : "Pythagorean"} method`}
                 icon={<UserRound size={20} />}
@@ -656,7 +650,7 @@ export default function ExplorePage() {
         {!reading && (
           <section className="mx-auto mt-12 max-w-4xl">
             <h2 className="mb-6 text-center text-2xl font-bold">
-              How Today's Numerology Works
+              How Today's Name Numerology Works
             </h2>
 
             <div className="grid gap-4 sm:grid-cols-3">
@@ -724,7 +718,7 @@ export default function ExplorePage() {
         </h3>
         <ul className="space-y-3 text-sm text-[#C4CAD4]">
           <li><Link to="/today" className="hover:text-[#E8C66A]">Daily Numerology</Link></li>
-          <li><Link to="/explore" className="hover:text-[#E8C66A]">Name Numerology</Link></li>
+          <li><Link to="/calculators/name-number-numerology" className="hover:text-[#E8C66A]">Numerology Name Calculator</Link></li>
           <li><Link to="/horoscope" className="hover:text-[#E8C66A]">Numerology Horoscope</Link></li>
           <li><Link to="/services" className="hover:text-[#E8C66A]">Numerology Consultation</Link></li>
         </ul>
@@ -736,10 +730,10 @@ export default function ExplorePage() {
           🔢 Calculators
         </h3>
         <ul className="space-y-3 text-sm text-[#C4CAD4]">
-          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Life Path Calculator</Link></li>
-          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Birth Number Calculator</Link></li>
-          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Name Number Calculator</Link></li>
-          <li><Link to="/calculators" className="hover:text-[#E8C66A]">Lo Shu Grid Calculator</Link></li>
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Numerology Calculator by Date of Birth</Link></li>
+          <li><Link to="/free-numerology-report" className="hover:text-[#E8C66A]">Birth Number Calculator</Link></li>
+          <li><Link to="/calculators/name-number-numerology" className="hover:text-[#E8C66A]">Name Number Calculator</Link></li>
+          <li><Link to="/calculators?type=loshu#working-calculator" className="hover:text-[#E8C66A]">Lo Shu Grid Calculator</Link></li>
         </ul>
       </div>
 
@@ -762,7 +756,7 @@ export default function ExplorePage() {
           📚 Learning
         </h3>
         <ul className="space-y-3 text-sm text-[#C4CAD4]">
-          <li><Link to="/explore" className="hover:text-[#E8C66A]">Numerology Basics</Link></li>
+          <li><Link to="/numerology-guides" className="hover:text-[#E8C66A]">Numerology Basics</Link></li>
           <li><Link to="/blog" className="hover:text-[#E8C66A]">Numerology Articles</Link></li>
           <li><Link to="/student-login" className="hover:text-[#E8C66A]">Student Portal</Link></li>
           <li><Link to="/media" className="hover:text-[#E8C66A]">Videos & Media</Link></li>

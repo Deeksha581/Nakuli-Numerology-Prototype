@@ -54,6 +54,18 @@ export interface KundaliMatchResult {
   }>;
 }
 
+export interface CalculatorUnlockRequest {
+  id: number;
+  token: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+}
+
+export interface SiteTrafficSummary {
+  pageViews: number;
+  uniqueVisitors: number;
+  mode: 'live' | 'local';
+}
+
 const API_BASE = '';
 
 async function request<T>(
@@ -83,6 +95,8 @@ async function request<T>(
 }
 
 export const api = {
+  getSiteTrafficSummary: () => request<SiteTrafficSummary>('/api/analytics/summary'),
+
   logSiteEvent: (
     eventType: 'page_view' | 'share' | 'like',
     target: string,
@@ -243,6 +257,22 @@ export const api = {
     request<{ id: number; status: string }>('/api/media/membership-requests', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  createCalculatorUnlockRequest: (payload: {
+    gateId: string;
+    amountInr: number;
+    paymentReference: string;
+  }) =>
+    request<CalculatorUnlockRequest>('/api/calculator-unlock-requests', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getCalculatorUnlockRequestStatus: (id: number, token: string) =>
+    request<{ status: CalculatorUnlockRequest['status'] }>(`/api/calculator-unlock-requests/${id}/status`, {
+      method: 'POST',
+      body: JSON.stringify({ token }),
     }),
 
   verifyMediaMemberPass: (token: string) =>
@@ -409,6 +439,14 @@ export const api = {
         status: string;
         requestedAt: string;
       }>;
+      calculatorUnlockRequests: Array<{
+        id: number;
+        gateId: string;
+        amountInr: number;
+        paymentReference: string;
+        status: string;
+        requestedAt: string;
+      }>;
       notifications: Array<Record<string, unknown>>;
       chatSessions: Array<Record<string, unknown>>;
       reports: Array<Record<string, unknown>>;
@@ -449,6 +487,13 @@ export const api = {
 
   reviewAdminMediaMembershipRequest: (adminKey: string, id: number, status: 'APPROVED' | 'REJECTED') =>
     request<{ updated: boolean; status: string; emailDelivered?: boolean; accessCode?: string }>(`/api/admin/media-membership-requests/${id}`, {
+      method: 'PATCH',
+      headers: { 'x-admin-key': adminKey },
+      body: JSON.stringify({ status }),
+    }),
+
+  reviewAdminCalculatorUnlockRequest: (adminKey: string, id: number, status: 'APPROVED' | 'REJECTED') =>
+    request<{ updated: boolean; status: string }>(`/api/admin/calculator-unlock-requests/${id}`, {
       method: 'PATCH',
       headers: { 'x-admin-key': adminKey },
       body: JSON.stringify({ status }),

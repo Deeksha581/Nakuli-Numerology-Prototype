@@ -93,6 +93,7 @@ export function AdminPage() {
   const [bookingActionId, setBookingActionId] = useState<number | null>(null);
   const [coursePaymentRequestId, setCoursePaymentRequestId] = useState<number | null>(null);
   const [mediaMembershipRequestId, setMediaMembershipRequestId] = useState<number | null>(null);
+  const [calculatorUnlockRequestId, setCalculatorUnlockRequestId] = useState<number | null>(null);
 
   // Gallery management state
   const [gallery, setGallery] = useState<GalleryMediaItem[]>([]);
@@ -272,6 +273,23 @@ export function AdminPage() {
       setError(err instanceof Error ? err.message : 'Could not review this membership payment.');
     } finally {
       setMediaMembershipRequestId(null);
+    }
+  };
+
+  const handleCalculatorUnlockReview = async (id: number, status: 'APPROVED' | 'REJECTED') => {
+    setCalculatorUnlockRequestId(id);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await api.reviewAdminCalculatorUnlockRequest(adminKey, id, status);
+      setSuccessMsg(status === 'APPROVED'
+        ? 'Payment confirmed. The calculator download will unlock for the user.'
+        : 'Calculator payment request declined.');
+      await loadDashboard(adminKey);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not review this calculator payment request.');
+    } finally {
+      setCalculatorUnlockRequestId(null);
     }
   };
 
@@ -1085,6 +1103,40 @@ export function AdminPage() {
                             {coursePaymentRequestId === request.id ? 'Saving…' : 'Confirm payment & grant access'}
                           </button>
                           <button type="button" disabled={coursePaymentRequestId !== null} onClick={() => void handleCoursePaymentReview(request.id, 'REJECTED')} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Reject</button>
+                        </>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-sm sm:p-8">
+              <div className="border-b border-slate-200 pb-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#8F6B12]">
+                  <ShieldCheck className="h-4 w-4" /> Calculator download payments
+                </div>
+                <h2 className="font-display mt-1 text-2xl font-bold text-slate-950">Calculator unlock requests</h2>
+                <p className="mt-1 text-xs text-slate-500">Check the UPI reference in the AUM Capital account. Approve only after the ₹20 payment is confirmed; approval unlocks the user’s download.</p>
+              </div>
+              {!data.calculatorUnlockRequests.length ? (
+                <p className="mt-5 text-sm text-slate-500">No calculator payment requests yet.</p>
+              ) : (
+                <div className="mt-5 space-y-3">
+                  {data.calculatorUnlockRequests.map((request) => (
+                    <article key={request.id} className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-950">{request.gateId}</h3>
+                        <p className="mt-1 text-xs text-slate-600">UPI reference: {request.paymentReference} · ₹{request.amountInr.toLocaleString('en-IN')} · {new Date(request.requestedAt).toLocaleString()}</p>
+                        <p className="mt-1 text-xs text-slate-500">Request #{request.id}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className={`rounded-full px-3 py-1 text-[11px] font-bold ${request.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : request.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}>{request.status}</span>
+                        {request.status === 'PENDING' && <>
+                          <button type="button" disabled={calculatorUnlockRequestId !== null} onClick={() => void handleCalculatorUnlockReview(request.id, 'APPROVED')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+                            {calculatorUnlockRequestId === request.id ? 'Saving…' : 'Confirm payment & unlock'}
+                          </button>
+                          <button type="button" disabled={calculatorUnlockRequestId !== null} onClick={() => void handleCalculatorUnlockReview(request.id, 'REJECTED')} className="rounded-lg border border-rose-300 px-3 py-2 text-xs font-bold text-rose-700 disabled:opacity-50">Reject</button>
                         </>}
                       </div>
                     </article>

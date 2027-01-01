@@ -17,8 +17,13 @@ export function NumerologyGuidesPage() {
       <header className="rounded-3xl border border-[#C59B27]/35 bg-gradient-to-br from-[#17233A] to-[#0B1020] p-7 sm:p-10">
         <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#E6C76B]"><BookOpen size={16} /> {t('Free learning library')}</p>
         <h1 className="mt-4 font-display text-4xl font-bold text-white sm:text-5xl">{t('Numerology guides for curious learners')}</h1>
-        <p className="mt-4 max-w-3xl leading-7 text-slate-300">{t('Clear introductions to common birth-date calculations, the Lo Shu grid, and differences between numerology traditions. Each guide shows its method and treats interpretations as traditional reflection.')}</p>
+        <p className="mt-4 max-w-3xl leading-7 text-slate-300">{t('Quick, clear guides to a numerology birth calculator, Life Path number meaning, name number calculation, and the Lo Shu grid with missing or repeated numbers. Treat traditional number meanings as a reflection prompt, not a prediction.')}</p>
         <Link to="/free-numerology-report" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C59B27] to-[#E6C76B] px-5 py-3 font-bold text-slate-950">{t('Create your free report')} <ArrowRight size={16} /></Link>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link to="/calculators/name-number-numerology" className="text-sm font-semibold text-[#E6C76B] underline underline-offset-4">Numerology Name Calculator</Link>
+          <Link to="/kundali-matching" className="text-sm font-semibold text-[#E6C76B] underline underline-offset-4">Online Kundali Matching</Link>
+          <Link to="/calculators/match-maker" className="text-sm font-semibold text-[#E6C76B] underline underline-offset-4">Life Path Match Maker</Link>
+        </div>
       </header>
 
       <nav aria-label="Guide contents" className="mt-7 rounded-2xl border border-slate-700 bg-[#111B2D] p-5">
@@ -44,12 +49,12 @@ export function NumerologyGuidesPage() {
         </article>
 
         <article id="lo-shu" className="scroll-mt-8 rounded-3xl border border-slate-700 bg-white p-6 text-slate-900 sm:p-8">
-          <div className="flex items-center gap-3"><Grid3X3 className="text-[#8F6B12]" /><h2 className="font-display text-2xl font-bold sm:text-3xl">{t('A beginner’s guide to the Lo Shu grid')}</h2></div>
+          <div className="flex items-center gap-3"><Grid3X3 className="text-[#8F6B12]" /><h2 className="font-display text-2xl font-bold sm:text-3xl">{t('Lo Shu Grid Calculator: Missing and Repeated Numbers')}</h2></div>
           <p className="mt-4 leading-7 text-slate-700">A commonly used Lo Shu layout is arranged as 4, 9, 2 on the first row; 3, 5, 7 on the second; and 8, 1, 6 on the third. In birth-date versions of the exercise, the date digits are placed in their matching squares. Repeated digits appear more than once; zero is commonly left out of the grid.</p>
           <div className="mt-5 grid max-w-md grid-cols-3 gap-2 text-center font-display text-2xl font-bold">
             {[4, 9, 2, 3, 5, 7, 8, 1, 6].map((digit) => <div key={digit} className="rounded-xl border border-amber-200 bg-amber-50 p-4">{digit}</div>)}
           </div>
-          <p className="mt-4 leading-7 text-slate-700">Some schools add lines, arrows, or interpret counts differently. The grid is a traditional symbolic exercise. A missing digit should not be treated as proof that a person lacks a skill or has a problem.</p>
+          <p className="mt-4 leading-7 text-slate-700">Some searches ask about a missing number 2, 5, or 7 in numerology. In this Lo Shu grid calculator, that only describes which date digits were not present in the input; it is not proof that a person lacks a skill or has a problem. Some schools add lines, arrows, or interpret counts differently.</p>
         </article>
 
         <article id="systems" className="scroll-mt-8 rounded-3xl border border-slate-700 bg-white p-6 text-slate-900 sm:p-8">
